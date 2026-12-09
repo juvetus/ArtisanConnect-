@@ -17,5 +17,5 @@ Disallow: /forgot-password
 Disallow: /reset-password
 Disallow: /verify-email
 
-Sitemap: https://artisanconnectcm.info/sitemap.xml
-Sitemap: https://artisanconnectcm.info/sitemap-artisans.xml
+Sitemap: https://artisanconnect.africa/sitemap.xml
+Sitemap: https://artisanconnect.africa/sitemap-artisans.xml

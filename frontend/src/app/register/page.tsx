@@ -9,6 +9,7 @@ import { useLanguage } from '@/lib/language-context';
 import type { Role } from '@/lib/types';
 import { PHONE_COUNTRIES } from '@/lib/countries';
 import { GeographyFields, type GeographyValue } from '@/components/GeographyFields';
+import { PHONE_AUTH_ENABLED } from '@/lib/pilot-capabilities';
 
 export default function RegisterPage() {
   return (
@@ -145,11 +146,11 @@ function RegisterFlow() {
       <form onSubmit={handleSubmit} className="mt-6 space-y-4 rounded-lg border border-stone-200 bg-white p-6">
         <p className="text-xs text-stone-600"><span className="text-red-700" aria-hidden="true">*</span> {t('form_required')}</p>
 
-        <fieldset className="grid grid-cols-2 gap-2">
+        {PHONE_AUTH_ENABLED ? <fieldset className="grid grid-cols-2 gap-2">
           <legend className="mb-2 text-sm font-medium">{t('register_with')}</legend>
           <button type="button" onClick={() => setContactType('email')} className={`min-h-12 rounded-md border px-3 py-2 text-sm ${contactType === 'email' ? 'border-amber-600 bg-amber-50' : 'border-stone-300'}`}>Email</button>
           <button type="button" onClick={() => setContactType('phone')} className={`min-h-12 rounded-md border px-3 py-2 text-sm ${contactType === 'phone' ? 'border-amber-600 bg-amber-50' : 'border-stone-300'}`}>{t('register_phone')}</button>
-        </fieldset>
+        </fieldset> : null}
 
         <div>
           <label htmlFor="name" className="block text-sm font-medium">
