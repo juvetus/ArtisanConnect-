@@ -16,6 +16,7 @@ const CLIENT_ARTICLES = new Set([
 ]);
 
 const ARTISAN_ARTICLES = new Set([
+  'rencontre-mairie-yaounde-ii-artisanconnect',
   'vendre-artisanat-en-ligne-cameroun',
   'fixer-prix-produit-artisanal-cameroun',
   'photos-produits-artisanaux-whatsapp-cameroun',

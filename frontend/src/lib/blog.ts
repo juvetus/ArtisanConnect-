@@ -35,6 +35,148 @@ export type BlogArticle = {
 
 export const blogArticles: BlogArticle[] = [
   {
+    slug: 'rencontre-mairie-yaounde-ii-artisanconnect',
+    category: { fr: 'Partenariats', en: 'Partnerships' },
+    title: {
+      fr: 'ArtisanConnect et la Mairie de Yaoundé II préparent la prochaine étape avec les artisans',
+      en: 'ArtisanConnect and Yaoundé II Council prepare the next step with local artisans',
+    },
+    excerpt: {
+      fr: 'Une séance de travail organisée à la Mairie de Yaoundé II a permis de présenter la plateforme et de discuter fiscalité, authenticité des profils, rémunération des apporteurs, paiements sécurisés et formation de 50 artisans.',
+      en: 'A working session held at Yaoundé II Council presented the platform and addressed taxation, profile authenticity, referral rewards, secure payments and training for 50 artisans.',
+    },
+    coverImage: '/images/blog-catalogue-cooperative.png',
+    coverAlt: {
+      fr: 'Artisans réunis dans une démarche collective de valorisation de leurs activités',
+      en: 'Artisans gathered to develop and promote their activities collectively',
+    },
+    sources: [
+      { label: 'Rapport de séance de travail avec la Mairie de Yaoundé II — 9 novembre 2026', url: '/institutions' },
+    ],
+    author: 'L’équipe ArtisanConnect',
+    publishedAt: '2026-11-09',
+    readingTime: 4,
+    keywords: ['ArtisanConnect', 'Mairie de Yaoundé II', 'artisans Yaoundé', 'coopératives artisanales', 'formation artisans Cameroun', 'paiement sécurisé', 'Tsinga'],
+    sections: {
+      fr: [
+        {
+          heading: 'Une concertation avec les acteurs de proximité',
+          paragraphs: [
+            'Le 9 novembre 2026, une séance de travail relative à ArtisanConnect s’est tenue à la Mairie de Yaoundé II, à Tsinga. Elle était présidée par la Chargée des Artisans de la mairie et a réuni le délégué départemental des artisans de Yaoundé II, le CIAC, le promoteur de la plateforme et une stagiaire ArtisanConnect.',
+            'Cette rencontre avait pour objectif de présenter l’outil, d’écouter les préoccupations des acteurs locaux et de préciser les solutions envisagées pour accompagner les artisans de l’arrondissement.',
+          ],
+        },
+        {
+          heading: 'Un outil de visibilité et de gestion pour les artisans',
+          paragraphs: [
+            'ArtisanConnect offre aux artisans et aux vendeurs un espace numérique pour présenter leurs produits et services, recevoir des demandes de clients particuliers, d’entreprises ou d’institutions, suivre leurs commandes et améliorer leur visibilité sur Internet.',
+            'Le projet s’appuie sur une collaboration avec les municipalités, qui disposent déjà de répertoires d’artisans. Cette coopération vise à consolider la mise en relation de proximité tout en facilitant l’authentification progressive des profils.',
+          ],
+        },
+        {
+          heading: 'Fiscalité, priorité locale et authenticité des profils',
+          paragraphs: [
+            'Les participants ont exprimé une préoccupation liée aux charges fiscales pouvant peser sur les artisans, notamment si la plateforme contribue à accroître leur activité. La question a été retenue comme un sujet nécessitant information, accompagnement et vigilance lors du développement du projet.',
+            'Le Délégué des artisans a également souhaité une valorisation des nombreux artisans de Yaoundé II et proposé de limiter la confusion entre producteurs et intermédiaires. ArtisanConnect prévoit des vérifications de terrain afin de contrôler l’authenticité des profils ; ces contrôles ne remplacent pas les procédures administratives ou fiscales applicables à chaque activité.',
+          ],
+        },
+        {
+          heading: 'Récompenser les acteurs qui accompagnent les artisans',
+          paragraphs: [
+            'Le fonctionnement envisagé prévoit un code unique de parrainage pour les délégués et autres acteurs mobilisés. Il permettra d’identifier les artisans inscrits grâce à leur accompagnement et d’organiser une commission sur les transactions éligibles réalisées sur la plateforme.',
+            'La réunion a aussi confirmé la place des coopératives. Lorsqu’une vente est rattachée à une structure collective, une part définie peut revenir au responsable de la coopérative. Les taux, conditions d’éligibilité et modalités de versement devront être présentés clairement avant toute activation.',
+          ],
+        },
+        {
+          heading: 'Paiement sécurisé et confiance dans la commande',
+          paragraphs: [
+            'Pour renforcer la confiance, le système prévoit de conserver le paiement en sécurité jusqu’à la confirmation de réception du produit par le client. La somme n’est destinée à être versée à l’artisan qu’après vérification de la conformité de la commande.',
+            'Ce mécanisme doit fonctionner selon des règles précises de confirmation, de litige et de remboursement, afin de protéger à la fois les clients et les artisans.',
+          ],
+        },
+        {
+          heading: 'Trois sessions de formation pour 50 artisans',
+          paragraphs: [
+            'La première phase prévoit de sélectionner et de former 50 artisans par mairie, en commençant par Yaoundé II. Le programme comprend trois sessions de deux heures chacune. La mairie mettra à disposition une salle et des chaises.',
+            'Des suivis réguliers permettront de recueillir l’expérience des participants et d’ajuster les outils et les méthodes de formation.',
+          ],
+          bullets: [
+            'Première étape : formation de 50 artisans de Yaoundé II.',
+            'Format : trois sessions de deux heures.',
+            'Appui de la mairie : salle et chaises.',
+            'Suivi : retours réguliers des artisans après les formations.',
+            'Prochaine étape annoncée : descente sur le terrain le dimanche 15 novembre 2026 dans la matinée.',
+          ],
+        },
+        {
+          heading: 'Une ambition qui va du local à l’export',
+          paragraphs: [
+            'À long terme, ArtisanConnect ambitionne d’étendre ses services à l’échelle nationale puis internationale afin d’élargir les débouchés des artisans. Des partenariats avec des établissements hôteliers sont également envisagés pour présenter l’artisanat local aux visiteurs et touristes.',
+            'Cette réunion constitue une étape de concertation. Elle prépare l’accompagnement de terrain et la formation, sans préjuger de décisions administratives, fiscales ou commerciales qui restent soumises aux organismes compétents.',
+          ],
+        },
+      ],
+      en: [
+        {
+          heading: 'A working session with local stakeholders',
+          paragraphs: [
+            'On 9 November 2026, a working session on ArtisanConnect was held at Yaoundé II Council in Tsinga. It was chaired by the council’s official in charge of artisans and brought together the district artisan delegate, the CIAC, the platform’s founder and an ArtisanConnect trainee.',
+            'The meeting aimed to present the platform, hear local concerns and explain the support proposed for artisans in the area.',
+          ],
+        },
+        {
+          heading: 'A visibility and management tool for artisans',
+          paragraphs: [
+            'ArtisanConnect provides artisans and sellers with a digital space to present products and services, receive requests from individual, business and institutional customers, track orders and improve their online visibility.',
+            'The project relies on cooperation with municipalities, which already hold artisan registries. This collaboration is intended to strengthen local connections while supporting the gradual authentication of profiles.',
+          ],
+        },
+        {
+          heading: 'Taxation, local priority and authentic profiles',
+          paragraphs: [
+            'Participants raised concerns about tax charges that may affect artisans, particularly if the platform helps increase their activity. This was identified as an area requiring information, support and close attention throughout the project’s development.',
+            'The artisan delegate also asked that Yaoundé II artisans receive greater visibility and that producers be clearly distinguished from intermediaries. ArtisanConnect plans field checks to assess profile authenticity; these checks do not replace the administrative or tax procedures applicable to each activity.',
+          ],
+        },
+        {
+          heading: 'Rewarding people who support artisans',
+          paragraphs: [
+            'The proposed referral system assigns a unique code to delegates and other participating stakeholders. It will identify artisans registered through their support and organise a commission on eligible platform transactions.',
+            'The meeting also confirmed the role of cooperatives. When a sale is linked to a collective structure, a defined share may go to its leader. Rates, eligibility conditions and payment procedures must be communicated clearly before activation.',
+          ],
+        },
+        {
+          heading: 'Secure payment and confidence in orders',
+          paragraphs: [
+            'To strengthen trust, the planned system keeps payments secure until the customer confirms receipt of the product. Funds are intended to be released to the artisan only after the order has been checked for conformity.',
+            'Clear confirmation, dispute and refund rules are required to protect both customers and artisans.',
+          ],
+        },
+        {
+          heading: 'Three training sessions for 50 artisans',
+          paragraphs: [
+            'The first phase aims to select and train 50 artisans per council, beginning with Yaoundé II. The programme consists of three two-hour sessions. The council will provide a room and chairs.',
+            'Regular follow-up will collect participant feedback and help refine the tools and training methods.',
+          ],
+          bullets: [
+            'First stage: training for 50 artisans in Yaoundé II.',
+            'Format: three two-hour sessions.',
+            'Council support: room and chairs.',
+            'Follow-up: regular artisan feedback after training.',
+            'Next announced step: a field visit on Sunday 15 November 2026 in the morning.',
+          ],
+        },
+        {
+          heading: 'An ambition extending from local markets to exports',
+          paragraphs: [
+            'In the longer term, ArtisanConnect aims to extend its services nationwide and internationally to broaden market access for artisans. Partnerships with hotels are also envisaged to showcase local crafts to visitors and tourists.',
+            'This meeting was a consultation stage. It prepares field support and training without pre-empting administrative, tax or commercial decisions that remain subject to the relevant authorities.',
+          ],
+        },
+      ],
+    },
+  },
+  {
     slug: 'cits26-juvet-tajo-onu-femmes-artisanat',
     category: { fr: 'Événements', en: 'Events' },
     title: {
