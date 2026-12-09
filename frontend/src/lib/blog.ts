@@ -45,10 +45,10 @@ export const blogArticles: BlogArticle[] = [
       fr: 'Une séance de travail organisée à la Mairie de Yaoundé II a permis de présenter la plateforme et de discuter fiscalité, authenticité des profils, rémunération des apporteurs, paiements sécurisés et formation de 50 artisans.',
       en: 'A working session held at Yaoundé II Council presented the platform and addressed taxation, profile authenticity, referral rewards, secure payments and training for 50 artisans.',
     },
-    coverImage: '/images/blog-catalogue-cooperative.png',
+    coverImage: '/images/blog-mairie-yaounde-ii-cover.png',
     coverAlt: {
-      fr: 'Artisans réunis dans une démarche collective de valorisation de leurs activités',
-      en: 'Artisans gathered to develop and promote their activities collectively',
+      fr: 'Rencontre entre ArtisanConnect et les acteurs locaux à la Mairie de Yaoundé II',
+      en: 'Meeting between ArtisanConnect and local stakeholders at Yaoundé II Council',
     },
     sources: [
       { label: 'Rapport de séance de travail avec la Mairie de Yaoundé II — 9 novembre 2026', url: '/institutions' },
@@ -65,6 +65,11 @@ export const blogArticles: BlogArticle[] = [
             'Le 9 novembre 2026, une séance de travail relative à ArtisanConnect s’est tenue à la Mairie de Yaoundé II, à Tsinga. Elle était présidée par la Chargée des Artisans de la mairie et a réuni le délégué départemental des artisans de Yaoundé II, le CIAC, le promoteur de la plateforme et une stagiaire ArtisanConnect.',
             'Cette rencontre avait pour objectif de présenter l’outil, d’écouter les préoccupations des acteurs locaux et de préciser les solutions envisagées pour accompagner les artisans de l’arrondissement.',
           ],
+          image: {
+            src: '/images/blog-mairie-yaounde-ii-meeting.png',
+            alt: 'Les participants à la rencontre de travail à la Mairie de Yaoundé II',
+            caption: 'Les participants réunis à la Mairie de Yaoundé II.',
+          },
         },
         {
           heading: 'Un outil de visibilité et de gestion pour les artisans',
@@ -123,6 +128,11 @@ export const blogArticles: BlogArticle[] = [
             'On 9 November 2026, a working session on ArtisanConnect was held at Yaoundé II Council in Tsinga. It was chaired by the council’s official in charge of artisans and brought together the district artisan delegate, the CIAC, the platform’s founder and an ArtisanConnect trainee.',
             'The meeting aimed to present the platform, hear local concerns and explain the support proposed for artisans in the area.',
           ],
+          image: {
+            src: '/images/blog-mairie-yaounde-ii-meeting.png',
+            alt: 'Participants at the working session at Yaoundé II Council',
+            caption: 'Participants gathered at Yaoundé II Council.',
+          },
         },
         {
           heading: 'A visibility and management tool for artisans',
