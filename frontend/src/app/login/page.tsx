@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
+import { PHONE_AUTH_ENABLED } from '@/lib/pilot-capabilities';
 
 export default function LoginPage() {
   return (
@@ -51,7 +52,7 @@ function LoginForm() {
       if (err instanceof ApiError && err.message.includes('adresse email')) {
         setVerificationMode('email');
         setError(t('login_verify_email_required'));
-      } else if (err instanceof ApiError && err.message.includes('numéro de téléphone')) {
+      } else if (PHONE_AUTH_ENABLED && err instanceof ApiError && err.message.includes('numéro de téléphone')) {
         setVerificationMode('phone');
         setError(t('login_verify_phone_required'));
       } else {
@@ -65,6 +66,7 @@ function LoginForm() {
 
   const resendVerification = async () => {
     if (!verificationMode) return;
+    if (verificationMode === 'phone' && !PHONE_AUTH_ENABLED) return;
     setVerificationPending(true);
     setVerificationMessage('');
     try {
@@ -85,6 +87,7 @@ function LoginForm() {
   };
 
   const verifyPhoneAndLogin = async () => {
+    if (!PHONE_AUTH_ENABLED) return;
     setVerificationPending(true);
     setVerificationMessage('');
     try {
@@ -105,10 +108,10 @@ function LoginForm() {
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4 rounded-lg border border-stone-200 bg-white p-6">
         <p className="text-xs text-stone-600"><span className="text-red-700" aria-hidden="true">*</span> Champ obligatoire</p>
-        <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('login_method')}>
+        {PHONE_AUTH_ENABLED ? <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('login_method')}>
           <button type="button" aria-pressed={loginMethod === 'email'} onClick={() => { setLoginMethod('email'); setIdentifier(''); setError(''); }} className={`min-h-11 rounded-md border px-3 py-2 text-sm font-medium ${loginMethod === 'email' ? 'border-amber-700 bg-amber-50 text-amber-900' : 'border-stone-300 text-stone-700'}`}>{t('login_method_email')}</button>
           <button type="button" aria-pressed={loginMethod === 'phone'} onClick={() => { setLoginMethod('phone'); setIdentifier(''); setError(''); }} className={`min-h-11 rounded-md border px-3 py-2 text-sm font-medium ${loginMethod === 'phone' ? 'border-amber-700 bg-amber-50 text-amber-900' : 'border-stone-300 text-stone-700'}`}>{t('login_method_phone')}</button>
-        </div>
+        </div> : null}
         <div>
           <label htmlFor="identifier" className="block text-sm font-medium">
             {loginMethod === 'email' ? t('login_email') : t('register_phone_label')} <span className="text-red-700" aria-hidden="true">*</span><span className="sr-only"> (obligatoire)</span>
@@ -153,7 +156,7 @@ function LoginForm() {
         {error && <p className="text-sm text-red-600">{error}</p>}
 
         {verificationMode ? <section className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-4" aria-live="polite">
-          {verificationMode === 'phone' ? <>
+          {PHONE_AUTH_ENABLED && verificationMode === 'phone' ? <>
             <label htmlFor="verification-code" className="block text-sm font-medium text-stone-800">{t('login_phone_code')}</label>
             <input id="verification-code" inputMode="numeric" autoComplete="one-time-code" value={verificationCode} onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6))} className="w-full rounded-md border border-stone-300 px-3 py-2" />
             <button type="button" onClick={() => void verifyPhoneAndLogin()} disabled={verificationPending || verificationCode.length !== 6} className="w-full rounded-md bg-green-700 py-2 text-sm font-medium text-white disabled:opacity-60">{t('login_verify_phone')}</button>
