@@ -7,6 +7,8 @@ function createAuthService() {
     findByIdentifierWithPassword: vi.fn(),
     findByEmail: vi.fn(),
     findByPhone: vi.fn(),
+    findById: vi.fn(),
+    findActiveInstitutionByName: vi.fn(),
     findByPhoneVerification: vi.fn(),
     validatePassword: vi.fn(),
     create: vi.fn(),
@@ -55,15 +57,60 @@ describe('AuthService.register email validation', () => {
     expect(result.email).toBe('user@example.com');
     expect(result.verifiedEmail).toBe(false);
     expect(result.verificationEmailSent).toBe(true);
-    expect(usersService.create).toHaveBeenCalledWith('user@example.com', 'Password123!', 'Test User', 'client', undefined, { city: undefined, district: undefined, neighborhood: undefined });
+    expect(usersService.create).toHaveBeenCalledWith('user@example.com', 'Password123!', 'Test User', 'client', undefined, { city: undefined, district: undefined, neighborhood: undefined }, undefined);
   });
 
   it('passes declared artisan geography to account creation', async () => {
     const { service, usersService } = createAuthService();
     usersService.findByEmail.mockResolvedValue(null);
+    const partnerId = '11111111-1111-4111-8111-111111111111';
+    usersService.findById.mockResolvedValue({ id: partnerId, role: 'institution', isActive: true });
     usersService.create.mockResolvedValue({ id: 'artisan-1', email: 'user@example.com', name: 'Test', role: 'artisan' });
-    await service.register({ email: 'user@example.com', city: 'Yaoundé', district: 'Yaoundé VII', neighborhood: 'Autre quartier' }, 'Password123!', 'Test', 'artisan');
-    expect(usersService.create).toHaveBeenCalledWith('user@example.com', 'Password123!', 'Test', 'artisan', undefined, { city: 'Yaoundé', district: 'Yaoundé VII', neighborhood: 'Autre quartier' });
+    await service.register({ email: 'user@example.com', partnerId, city: 'Yaoundé', district: 'Yaoundé VII', neighborhood: 'Autre quartier' }, 'Password123!', 'Test', 'artisan');
+    expect(usersService.create).toHaveBeenCalledWith('user@example.com', 'Password123!', 'Test', 'artisan', undefined, { city: 'Yaoundé', district: 'Yaoundé VII', neighborhood: 'Autre quartier' }, partnerId);
+  });
+
+  it('uses Tekou Digital when an artisan does not select a partner', async () => {
+    const { service, usersService } = createAuthService();
+    usersService.findByEmail.mockResolvedValue(null);
+    usersService.findActiveInstitutionByName.mockResolvedValue({
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Tekou Digital',
+      role: 'institution',
+      isActive: true,
+    });
+    usersService.create.mockResolvedValue({ id: 'artisan-1', email: 'artisan@example.com', name: 'Test', role: 'artisan' });
+
+    await service.register({ email: 'artisan@example.com' }, 'Password123!', 'Test', 'artisan');
+    expect(usersService.findActiveInstitutionByName).toHaveBeenCalledWith('Tekou Digital');
+    expect(usersService.create).toHaveBeenCalledWith(
+      'artisan@example.com',
+      'Password123!',
+      'Test',
+      'artisan',
+      undefined,
+      { city: undefined, district: undefined, neighborhood: undefined },
+      '11111111-1111-4111-8111-111111111111',
+    );
+  });
+
+  it('validates a selected institutional partner and rejects public institution registration', async () => {
+    const { service, usersService } = createAuthService();
+    usersService.findByEmail.mockResolvedValue(null);
+
+    await expect(service.register({ email: 'partner@example.com' }, 'Password123!', 'Tekou Digital', 'institution'))
+      .rejects.toThrow('réservée à l’administration');
+
+    await expect(service.register({ email: 'artisan@example.com', partnerId: 'not-a-uuid' }, 'Password123!', 'Test', 'artisan'))
+      .rejects.toThrow('Le partenaire sélectionné est invalide.');
+    expect(usersService.findById).not.toHaveBeenCalled();
+
+    usersService.findById.mockClear();
+    const partnerId = '11111111-1111-4111-8111-111111111111';
+    usersService.findById.mockResolvedValue({ id: partnerId, role: 'institution', isActive: false });
+    await expect(service.register({ email: 'artisan@example.com', partnerId }, 'Password123!', 'Test', 'artisan'))
+      .rejects.toThrow('Le partenaire sélectionné est introuvable ou n’est pas encore validé.');
+    expect(usersService.create).not.toHaveBeenCalled();
   });
 });
 
