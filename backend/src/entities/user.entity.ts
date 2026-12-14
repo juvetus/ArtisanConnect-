@@ -42,6 +42,9 @@ export class User {
   @Column({ type: 'varchar', nullable: true })
   neighborhood: string | null;
 
+  @Column({ type: 'uuid', nullable: true })
+  partnerId: string | null;
+
   @Column({ nullable: true })
   phone: string;
 
