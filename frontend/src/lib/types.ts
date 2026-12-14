@@ -194,6 +194,7 @@ export interface User {
   city?: string | null;
   district?: string | null;
   neighborhood?: string | null;
+  partnerId?: string | null;
   id: string;
   email: string;
   name: string;
@@ -210,7 +211,10 @@ export interface User {
   whatsappPhone?: string;
   avatarUrl?: string | null;
   verifiedEmail?: boolean;
+  verifiedPhone?: boolean;
   isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Listing {

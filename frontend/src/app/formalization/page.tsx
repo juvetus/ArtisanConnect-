@@ -156,7 +156,7 @@ export default function FormalizationPage() {
         <ol className="mt-3 grid gap-3 text-sm text-stone-700 sm:grid-cols-3">
           <li className="rounded-md bg-white p-3"><strong>1. {language === 'en' ? 'Activity' : 'Activité'}</strong><br />{language === 'en' ? 'Name, registration and tax ID.' : 'Nom, enregistrement et identifiant fiscal.'}</li>
           <li className="rounded-md bg-white p-3"><strong>2. {language === 'en' ? 'Documents' : 'Pièces'}</strong><br />{language === 'en' ? 'Optional RCCM, NIU, card or other proof.' : 'RCCM, NIU, carte ou autre preuve facultative.'}</li>
-          <li className="rounded-md bg-white p-3"><strong>3. {language === 'en' ? 'Review' : 'Examen'}</strong><br />{language === 'en' ? 'An institution checks the dossier.' : 'Une institution examine le dossier.'}</li>
+          <li className="rounded-md bg-white p-3"><strong>3. {language === 'en' ? 'Review' : 'Examen'}</strong><br />{language === 'en' ? 'An institution or the administrative team checks the dossier.' : 'Une institution ou l’équipe administrative examine le dossier.'}</li>
         </ol>
       </section>
       <FormalizationForm key={data?.updatedAt ?? 'new'} data={data ?? null} onSubmitted={mutate} />

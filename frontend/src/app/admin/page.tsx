@@ -596,46 +596,14 @@ export default function AdminPage() {
             </div>
             <div className="divide-y divide-stone-100">
               {filteredUsers.slice(usersPage * PAGE_SIZE, (usersPage + 1) * PAGE_SIZE).map((member) => (
-                <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                  <div>
-                    <p className="font-medium">{member.name}</p>
-                    <p className="text-sm text-stone-600">{member.email}</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="rounded-full bg-stone-100 px-3 py-1 text-xs">{roleLabel(member.role)}</span>
-                    {member.gender && (
-                      <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs text-rose-700 capitalize">
-                        {member.gender === 'female' ? 'Femme' : member.gender === 'cooperative' ? 'Coopérative' : member.gender}
-                      </span>
-                    )}
-                        {member.isActive === false && <span className="rounded-full bg-red-100 px-3 py-1 text-xs text-red-700">{english ? 'Disabled' : 'Désactivé'}</span>}
-                    {member.role !== 'admin' && (
-                      <>
-                        <select
-                          value={member.role}
-                          onChange={(event) => void runAdminAction(() => changeRole(member, event.target.value as Role))}
-                          className="rounded-md border border-stone-200 px-2 py-1 text-sm"
-                        >
-                          {ADMIN_CREATABLE_ROLES.filter((role) => role.value !== 'admin').map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
-                        </select>
-                        <button
-                          onClick={() => void runAdminAction(() => api.adminSetUserStatus(member.id, member.isActive === false))}
-                          className="text-sm text-orange-700 underline"
-                        >
-                          {member.isActive === false ? (english ? 'Reactivate' : 'Réactiver') : (english ? 'Disable' : 'Désactiver')}
-                        </button>
-                        <button
-                          onClick={() => {
-                            if (confirm(`Supprimer définitivement ${member.name} ?`)) void runAdminAction(() => api.adminDeleteUser(member.id));
-                          }}
-                          className="text-sm text-red-700 underline"
-                        >
-                          {english ? 'Delete' : 'Supprimer'}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
+                <AdminUserRow
+                  key={member.id}
+                  member={member}
+                  english={english}
+                  roleLabel={roleLabel}
+                  changeRole={changeRole}
+                  runAdminAction={runAdminAction}
+                />
               ))}
               {filteredUsers.length === 0 && (
                 <p className="p-4 text-sm text-stone-500">{english ? 'No users match this search.' : 'Aucun utilisateur ne correspond à cette recherche.'}</p>
@@ -719,6 +687,97 @@ export default function AdminPage() {
           )}
         </section>
       )}
+    </div>
+  );
+}
+
+function AdminUserRow({ member, english, roleLabel, changeRole, runAdminAction }: {
+  member: User;
+  english: boolean;
+  roleLabel: (role: Role) => string;
+  changeRole: (member: User, role: Role) => Promise<void>;
+  runAdminAction: (action: () => Promise<unknown>) => Promise<void>;
+}) {
+  const phone = member.whatsappPhone || member.phone;
+  const whatsappHref = phone
+    ? `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(english ? `Hello ${member.name}, ArtisanConnect is contacting you.` : `Bonjour ${member.name}, ArtisanConnect vous contacte.`)}`
+    : null;
+  const location = [member.city, member.district, member.neighborhood, member.location].filter(Boolean).join(' · ');
+  const createdAt = member.createdAt ? new Date(member.createdAt).toLocaleString(english ? 'en-GB' : 'fr-FR') : null;
+  const updatedAt = member.updatedAt ? new Date(member.updatedAt).toLocaleString(english ? 'en-GB' : 'fr-FR') : null;
+  const formalization = [
+    ['RCCM', member.hasRccm],
+    ['NIU', member.hasNiu],
+    [english ? 'Professional artisan card' : 'Carte professionnelle', member.hasProfessionalArtisanCard],
+    [english ? 'Professional account' : 'Compte professionnel', member.hasProfessionalAccount],
+    [english ? 'Fixed workshop' : 'Atelier fixe', member.hasFixedWorkshop],
+  ] as const;
+
+  return (
+    <div className="p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="font-medium">{member.name}</p>
+          <p className="text-sm text-stone-600">{member.email}</p>
+          {phone ? <p className="mt-1 text-sm text-stone-600">{english ? 'Phone' : 'Téléphone'} : {phone}</p> : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="rounded-full bg-stone-100 px-3 py-1 text-xs">{roleLabel(member.role)}</span>
+          {member.gender && (
+            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs text-rose-700 capitalize">
+              {member.gender === 'female' ? 'Femme' : member.gender === 'cooperative' ? 'Coopérative' : member.gender}
+            </span>
+          )}
+          {member.isActive === false && <span className="rounded-full bg-red-100 px-3 py-1 text-xs text-red-700">{english ? 'Disabled' : 'Désactivé'}</span>}
+          {member.role !== 'admin' && (
+            <>
+              <select
+                value={member.role}
+                onChange={(event) => void runAdminAction(() => changeRole(member, event.target.value as Role))}
+                className="rounded-md border border-stone-200 px-2 py-1 text-sm"
+              >
+                {ADMIN_CREATABLE_ROLES.filter((role) => role.value !== 'admin').map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
+              </select>
+              <button onClick={() => void runAdminAction(() => api.adminSetUserStatus(member.id, member.isActive === false))} className="text-sm text-orange-700 underline">
+                {member.isActive === false ? (english ? 'Reactivate' : 'Réactiver') : (english ? 'Disable' : 'Désactiver')}
+              </button>
+              <button onClick={() => { if (confirm(`Supprimer définitivement ${member.name} ?`)) void runAdminAction(() => api.adminDeleteUser(member.id)); }} className="text-sm text-red-700 underline">
+                {english ? 'Delete' : 'Supprimer'}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      <details className="mt-3 rounded-md border border-stone-200 bg-stone-50 p-3">
+        <summary className="cursor-pointer text-sm font-medium text-amber-800">{english ? 'View complete profile and contact options' : 'Voir le profil complet et les options de relance'}</summary>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2 text-sm text-stone-700">
+            <p><strong>{english ? 'Email' : 'E-mail'} :</strong> {member.email}</p>
+            <p><strong>{english ? 'Phone' : 'Téléphone'} :</strong> {member.phone || (english ? 'Not provided' : 'Non renseigné')}</p>
+            <p><strong>WhatsApp :</strong> {member.whatsappPhone || (english ? 'Not provided' : 'Non renseigné')}</p>
+            <p><strong>{english ? 'Location' : 'Localisation'} :</strong> {location || (english ? 'Not provided' : 'Non renseignée')}</p>
+            <p><strong>{english ? 'Profile' : 'Profil'} :</strong> {member.gender || (english ? 'Not provided' : 'Non renseigné')}</p>
+            <p><strong>{english ? 'Email verified' : 'E-mail vérifié'} :</strong> {member.verifiedEmail ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+            <p><strong>{english ? 'Phone verified' : 'Téléphone vérifié'} :</strong> {member.verifiedPhone ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+          </div>
+          <div className="space-y-2 text-sm text-stone-700">
+            <p><strong>{english ? 'Account created' : 'Compte créé'} :</strong> {createdAt || (english ? 'Not available' : 'Non disponible')}</p>
+            <p><strong>{english ? 'Last profile update' : 'Dernière mise à jour'} :</strong> {updatedAt || (english ? 'Not available' : 'Non disponible')}</p>
+            <p><strong>{english ? 'Status' : 'Statut'} :</strong> {member.isActive === false ? (english ? 'Disabled' : 'Désactivé') : (english ? 'Active' : 'Actif')}</p>
+            {member.bio ? <p className="whitespace-pre-wrap"><strong>{english ? 'Biography' : 'Présentation'} :</strong> {member.bio}</p> : null}
+          </div>
+        </div>
+        <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
+          {formalization.map(([label, value]) => (
+            <p key={label}><strong>{label} :</strong> {value === null || value === undefined ? (english ? 'Not provided' : 'Non renseigné') : value ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+          ))}
+        </div>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <a href={`mailto:${member.email}?subject=${encodeURIComponent(english ? 'ArtisanConnect follow-up' : 'Relance ArtisanConnect')}`} className="rounded-md bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-800">{english ? 'Relaunch by email' : 'Relancer par e-mail'}</a>
+          {whatsappHref ? <a href={whatsappHref} target="_blank" rel="noreferrer" className="rounded-md bg-green-700 px-3 py-2 text-sm font-medium text-white hover:bg-green-800">{english ? 'Relaunch by WhatsApp' : 'Relancer sur WhatsApp'}</a> : null}
+          {!phone ? <p className="text-sm text-stone-500">{english ? 'No WhatsApp phone is available.' : 'Aucun numéro WhatsApp disponible.'}</p> : null}
+        </div>
+      </details>
     </div>
   );
 }
