@@ -699,8 +699,18 @@ function AdminUserRow({ member, english, roleLabel, changeRole, runAdminAction }
   runAdminAction: (action: () => Promise<unknown>) => Promise<void>;
 }) {
   const phone = member.whatsappPhone || member.phone;
+  const roleName = roleLabel(member.role);
+  const emailSubject = english
+    ? `ArtisanConnect follow-up — ${member.name}`
+    : `Relance ArtisanConnect — ${member.name}`;
+  const emailBody = english
+    ? `Hello ${member.name},\n\nWe are contacting you about your ArtisanConnect ${roleName.toLowerCase()} account.\n\nPlease review your profile and update your information if needed.\n\nIf you have any question, reply to this email.\n\nBest regards,\nArtisanConnect Administration`
+    : `Bonjour ${member.name},\n\nNous vous contactons concernant votre compte ArtisanConnect (${roleName.toLowerCase()}).\n\nMerci de vérifier votre profil et de mettre à jour vos informations si nécessaire.\n\nPour toute question, répondez simplement à cet e-mail.\n\nBien cordialement,\nL’équipe ArtisanConnect`;
+  const whatsappMessage = english
+    ? `Hello ${member.name},\n\nWe are contacting you about your ArtisanConnect ${roleName.toLowerCase()} account. Please review your profile and update your information if needed.\n\nArtisanConnect Administration`
+    : `Bonjour ${member.name},\n\nNous vous contactons concernant votre compte ArtisanConnect (${roleName.toLowerCase()}). Merci de vérifier votre profil et de mettre à jour vos informations si nécessaire.\n\nL’équipe ArtisanConnect`;
   const whatsappHref = phone
-    ? `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(english ? `Hello ${member.name}, ArtisanConnect is contacting you.` : `Bonjour ${member.name}, ArtisanConnect vous contacte.`)}`
+    ? `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(whatsappMessage)}`
     : null;
   const location = [member.city, member.district, member.neighborhood, member.location].filter(Boolean).join(' · ');
   const createdAt = member.createdAt ? new Date(member.createdAt).toLocaleString(english ? 'en-GB' : 'fr-FR') : null;
@@ -773,7 +783,7 @@ function AdminUserRow({ member, english, roleLabel, changeRole, runAdminAction }
           ))}
         </div>
         <div className="mt-4 flex flex-wrap gap-3">
-          <a href={`mailto:${member.email}?subject=${encodeURIComponent(english ? 'ArtisanConnect follow-up' : 'Relance ArtisanConnect')}`} className="rounded-md bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-800">{english ? 'Relaunch by email' : 'Relancer par e-mail'}</a>
+          <a href={`mailto:${member.email}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`} className="rounded-md bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-800">{english ? 'Relaunch by email' : 'Relancer par e-mail'}</a>
           {whatsappHref ? <a href={whatsappHref} target="_blank" rel="noreferrer" className="rounded-md bg-green-700 px-3 py-2 text-sm font-medium text-white hover:bg-green-800">{english ? 'Relaunch by WhatsApp' : 'Relancer sur WhatsApp'}</a> : null}
           {!phone ? <p className="text-sm text-stone-500">{english ? 'No WhatsApp phone is available.' : 'Aucun numéro WhatsApp disponible.'}</p> : null}
         </div>
