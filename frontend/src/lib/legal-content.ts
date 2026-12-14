@@ -14,11 +14,6 @@ type LegalDocumentText = {
   sections: LegalSection[];
 };
 
-export const LEGAL_DRAFT_NOTICE: Record<Language, string> = {
-  fr: 'Brouillon de travail — ces informations doivent être complétées et validées par l’entité exploitante et un conseil compétent avant l’ouverture publique. Les champs entre crochets ne sont pas des informations publiables.',
-  en: 'Working draft — this information must be completed and reviewed by the operating entity and qualified counsel before public launch. Bracketed fields are not publishable information.',
-};
-
 export const LEGAL_DOCUMENTS: Record<LegalDocumentId, Record<Language, LegalDocumentText>> = {
   'legal-notice': {
     fr: {
@@ -31,7 +26,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, Record<Language, LegalDocu
         },
         {
           title: 'Hébergement et prestataires techniques',
-          paragraphs: ['Application et base de données : Render, région configurée Frankfurt (à confirmer pour chaque service et chaque environnement).', 'Stockage des médias : Cloudinary lorsqu’il est configuré. E-mails transactionnels : service SMTP Brevo lorsqu’il est activé. Les moyens de paiement et de livraison réellement disponibles sont précisés dans le parcours concerné.'],
+          paragraphs: ['Application et base de données : Railway (https://railway.com).', 'Stockage des médias : Cloudinary lorsqu’il est configuré. E-mails transactionnels : service SMTP Brevo lorsqu’il est activé. Les moyens de paiement et de livraison réellement disponibles sont précisés dans le parcours concerné.'],
         },
         {
           title: 'Propriété intellectuelle et contact',
@@ -49,7 +44,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, Record<Language, LegalDocu
         },
         {
           title: 'Hosting and technical providers',
-          paragraphs: ['Application and database: Render, configured in the Frankfurt region (to be confirmed for each service and environment).', 'Media storage: Cloudinary when configured. Transactional email: Brevo SMTP when enabled. Payment and delivery methods actually available are stated in the relevant workflow.'],
+          paragraphs: ['Application and database: Railway (https://railway.com).', 'Media storage: Cloudinary when configured. Transactional email: Brevo SMTP when enabled. Payment and delivery methods actually available are stated in the relevant workflow.'],
         },
         {
           title: 'Intellectual property and contact',
@@ -78,7 +73,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, Record<Language, LegalDocu
         },
         {
           title: 'Destinataires et prestataires',
-          paragraphs: ['Les informations nécessaires sont accessibles aux personnes concernées par une transaction ou une demande, ainsi qu’aux membres autorisés de l’équipe qui assurent validation, support, sécurité ou modération. Les pièces KYC ne sont pas destinées à être affichées publiquement; les documents privés peuvent être servis par lien temporaire signé.', 'Les prestataires techniques actuellement identifiés dans la configuration sont Render (hébergement/base de données), Cloudinary (médias lorsqu’activé) et Brevo via SMTP (e-mails lorsqu’activé). Les opérateurs Mobile Money ou transporteurs ne reçoivent des données que pour les fonctions effectivement activées. Les contrats, sous-traitants, régions de traitement et éventuels transferts hors du pays doivent être confirmés avant mise en production.'],
+          paragraphs: ['Les informations nécessaires sont accessibles aux personnes concernées par une transaction ou une demande, ainsi qu’aux membres autorisés de l’équipe qui assurent validation, support, sécurité ou modération. Les pièces KYC ne sont pas destinées à être affichées publiquement; les documents privés peuvent être servis par lien temporaire signé.', 'Les prestataires techniques actuellement identifiés dans la configuration sont Railway (hébergement/base de données), Cloudinary (médias lorsqu’activé) et Brevo via SMTP (e-mails lorsqu’activé). Les opérateurs Mobile Money ou transporteurs ne reçoivent des données que pour les fonctions effectivement activées. Les contrats, sous-traitants, régions de traitement et éventuels transferts hors du pays doivent être confirmés avant mise en production.'],
         },
         {
           title: 'Durées de conservation',
@@ -121,7 +116,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, Record<Language, LegalDocu
         },
         {
           title: 'Recipients and providers',
-          paragraphs: ['Information necessary for a transaction or request is available to the involved parties and authorized team members responsible for validation, support, security or moderation. KYC documents are not intended for public display; private documents may be served through a temporary signed link.', 'Technical providers currently identified in configuration are Render (hosting/database), Cloudinary (media when enabled) and Brevo via SMTP (email when enabled). Mobile Money operators or carriers receive data only for features actually enabled. Provider agreements, subprocessors, processing regions and potential cross-border transfers must be confirmed before production.'],
+          paragraphs: ['Information necessary for a transaction or request is available to the involved parties and authorized team members responsible for validation, support, security or moderation. KYC documents are not intended for public display; private documents may be served through a temporary signed link.', 'Technical providers currently identified in configuration are Railway (hosting/database), Cloudinary (media when enabled) and Brevo via SMTP (email when enabled). Mobile Money operators or carriers receive data only for features actually enabled. Provider agreements, subprocessors, processing regions and potential cross-border transfers must be confirmed before production.'],
         },
         {
           title: 'Retention periods',
@@ -149,7 +144,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, Record<Language, LegalDocu
   terms: {
     fr: {
       title: 'Conditions d’utilisation et de vente',
-      intro: 'Brouillon décrivant les principaux parcours du produit. Les règles commerciales et responsabilités ci-dessous doivent être confirmées par l’exploitant et validées par un conseil avant publication.',
+      intro: 'Conditions applicables aux parcours de recherche, de mise en relation, de commande, de paiement, de livraison et de remboursement proposés par ArtisanConnect.',
       sections: [
         {
           title: 'Service proposé',
@@ -168,8 +163,12 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, Record<Language, LegalDocu
           paragraphs: ['Les moyens de paiement réellement disponibles sont ceux indiqués au moment du parcours. MoMo ou Orange Money peuvent rester en sandbox/mock; une simulation ne constitue pas un paiement réel. Pendant le pilote, les transactions réelles peuvent être convenues en espèces à la remise, selon les indications affichées.', 'Les frais de plateforme, commissions, prix d’abonnement, durée, renouvellement et règles de sponsoring applicables doivent être affichés avant achat et confirmés dans le plan commercial en vigueur. Aucune promesse de ventes, de visibilité ou de résultats n’est garantie.'],
         },
         {
-          title: 'Livraison, annulation et remboursement',
-          paragraphs: ['Avant chaque commande, les parties doivent convenir du lieu et du mode de remise, du coût, du délai et de la personne responsable. L’exploitant doit définir les procédures applicables en cas de retard, perte, dommage, indisponibilité, annulation, litige ou remboursement.', 'À compléter avant toute transaction réelle : qui encaisse et rembourse, délais et preuves exigées, transporteurs réellement couverts, traitement des réclamations, escalade et éventuels frais non remboursables.'],
+          title: 'Livraison et annulation',
+          paragraphs: ['Avant chaque commande, les parties doivent convenir du lieu et du mode de remise, du coût, du délai et de la personne responsable. Toute annulation doit être signalée sans délai via le compte ou le formulaire de support, avec le numéro de commande et le motif.', 'Une commande annulée avant la remise doit être traitée selon son état de paiement. Une commande déjà terminée ou dont le paiement a été versé à l’artisan ne peut pas être annulée automatiquement.'],
+        },
+        {
+          title: 'Remboursement',
+          paragraphs: ['Un remboursement peut être demandé lorsqu’une commande est annulée avant la remise, lorsque l’artisan indique que le produit ou la prestation est indisponible, ou lorsque le produit est refusé comme non conforme lors de la vérification prévue au parcours.', 'La demande doit être effectuée depuis la commande concernée ou auprès du support, avec le numéro de commande et les éléments justificatifs disponibles. ArtisanConnect examine l’état de la commande, le paiement et les échanges avant de valider le remboursement.', 'Lorsqu’un remboursement est approuvé, le montant est retourné au moyen de paiement initial lorsque cette option est proposée par le prestataire. Les délais d’affichage dépendent du prestataire Mobile Money, de la banque ou du réseau concerné. Aucun transfert réel n’est effectué pour une transaction en mode test ou sandbox.', 'Aucun remboursement automatique n’est dû après confirmation de la réception et versement du paiement à l’artisan, sauf accord écrit entre les parties, obligation légale ou décision prise après examen d’un litige. Les frais engagés auprès d’un prestataire tiers peuvent être soumis à ses propres règles.'],
         },
         {
           title: 'Avis, contenus et propriété intellectuelle',
@@ -181,13 +180,13 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, Record<Language, LegalDocu
         },
         {
           title: 'Contact et entrée en vigueur',
-          paragraphs: ['Contact : contact@artisanconnect.africa ou +237 651 064 803. Date de mise à jour : 21 octobre 2026. Les conditions commerciales, la procédure de réclamation, le droit applicable et la juridiction compétente restent à confirmer avant publication définitive.'],
+          paragraphs: ['Contact : contact@artisanconnect.africa ou +237 651 064 803. Date de mise à jour : 14 décembre 2026. Les conditions commerciales, le droit applicable et la juridiction compétente restent à confirmer avec le conseil de l’exploitant.'],
         },
       ],
     },
     en: {
       title: 'Terms of use and sale',
-      intro: 'Draft describing the product’s main workflows. The commercial rules and responsibilities below must be confirmed by the operator and reviewed by counsel before publication.',
+      intro: 'Terms applying to search, matching, ordering, payment, delivery and refund workflows provided by ArtisanConnect.',
       sections: [
         {
           title: 'Service provided',
@@ -206,8 +205,12 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, Record<Language, LegalDocu
           paragraphs: ['Available payment methods are those shown during the relevant workflow. MoMo or Orange Money may remain in sandbox/mock; a simulation is not a real payment. During the pilot, real transactions may be agreed in cash at handover as indicated in the interface.', 'Applicable platform fees, commissions, subscription prices and duration, renewal and sponsorship rules must be shown before purchase and confirmed in the current commercial plan. No sales, visibility or outcome is guaranteed.'],
         },
         {
-          title: 'Delivery, cancellation and refunds',
-          paragraphs: ['Before each order, the parties should agree on handover location and method, cost, timing and responsible party. The operator must define procedures for delay, loss, damage, unavailability, cancellation, disputes and refunds.', 'Complete before any real transaction: who collects and refunds payment, deadlines and evidence required, carriers actually covered, complaint handling, escalation and any non-refundable fees.'],
+          title: 'Delivery and cancellation',
+          paragraphs: ['Before each order, the parties should agree on handover location and method, cost, timing and responsible party. Any cancellation should be reported promptly through the account or support form, with the order number and reason.', 'An order cancelled before handover is handled according to its payment status. An order that has already been completed or whose payment has been released to the artisan cannot be cancelled automatically.'],
+        },
+        {
+          title: 'Refunds',
+          paragraphs: ['A refund may be requested when an order is cancelled before handover, when the artisan reports that the product or service is unavailable, or when a product is rejected as non-compliant during the verification step provided by the workflow.', 'The request must be made from the relevant order or through support, with the order number and any available evidence. ArtisanConnect reviews the order status, payment and communications before approving a refund.', 'When a refund is approved, the amount is returned to the original payment method where supported by the provider. Display times depend on the Mobile Money provider, bank or network involved. No real transfer is made for a transaction in test or sandbox mode.', 'No automatic refund is due after receipt has been confirmed and payment has been released to the artisan, except by written agreement between the parties, legal obligation or a decision made after a dispute review. Fees charged by a third-party provider may be subject to that provider’s own rules.'],
         },
         {
           title: 'Reviews, content and intellectual property',
@@ -219,7 +222,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, Record<Language, LegalDocu
         },
         {
           title: 'Contact and effective date',
-          paragraphs: ['Contact: contact@artisanconnect.africa or +237 651 064 803. Updated October 21, 2026. Commercial terms, the complaints procedure, applicable law and competent jurisdiction remain to be confirmed before final publication.'],
+          paragraphs: ['Contact: contact@artisanconnect.africa or +237 651 064 803. Updated December 14, 2026. Commercial terms, applicable law and competent jurisdiction remain to be confirmed with the operator’s counsel.'],
         },
       ],
     },
