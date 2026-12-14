@@ -1,0 +1,33 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { CustomerRequestsService } from '../customer-requests/customer-requests.service.js';
+
+export type FollowUpAgentInput = {
+  requestId: string;
+  action: 'mark-delivered' | 'complete';
+};
+
+@Injectable()
+export class FollowUpAgentService {
+  constructor(private readonly customerRequests: CustomerRequestsService) {}
+
+  async followUp(userId: string, input: FollowUpAgentInput) {
+    if (input.action === 'mark-delivered') {
+      const request = await this.customerRequests.markDelivered(userId, input.requestId);
+      return {
+        status: 'delivered' as const,
+        request,
+        nextAction: 'invite-review' as const,
+        message: 'Le chantier est marqué comme terminé. Vous pouvez inviter le client à laisser un avis.',
+      };
+    }
+    if (input.action === 'complete') {
+      const request = await this.customerRequests.complete(userId, input.requestId);
+      return {
+        status: 'completed' as const,
+        request,
+        message: 'La demande a été clôturée.',
+      };
+    }
+    throw new BadRequestException('Action de suivi inconnue');
+  }
+}

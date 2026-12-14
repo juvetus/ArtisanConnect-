@@ -34,6 +34,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { AssistantModule } from './modules/assistant/assistant.module.js';
 import { InvoicesModule } from './modules/invoices/invoices.module.js';
 import { OpportunitiesModule } from './modules/opportunities/opportunities.module.js';
+import { AgentsModule } from './modules/agents/agents.module.js';
 
 @Module({
   imports: [
@@ -71,6 +72,7 @@ import { OpportunitiesModule } from './modules/opportunities/opportunities.modul
     AssistantModule,
     InvoicesModule,
     OpportunitiesModule,
+    AgentsModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: JwtAuthGuard }],
