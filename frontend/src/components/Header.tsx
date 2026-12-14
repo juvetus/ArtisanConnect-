@@ -173,6 +173,11 @@ export function Header() {
                   {language === 'en' ? 'Request follow-up' : 'Suivi des demandes'}
                 </Link>
               )}
+              {user.role === 'admin' && (
+                <Link href="/admin/group-connectors" className={navLinkClass('/admin/group-connectors')}>
+                  {language === 'en' ? 'Group connectors' : 'Connecteurs de groupes'}
+                </Link>
+              )}
               {user.role === 'artisan' && (
                 <Link href="/shop/create" className={navLinkClass('/shop/create')}>
                   {t('nav_create_shop')}

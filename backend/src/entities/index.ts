@@ -27,3 +27,5 @@ export { CustomerRequest } from './customer-request.entity.js';
 export { Report } from './report.entity.js';
 export { AnalyticsEvent } from './analytics-event.entity.js';
 export { Invoice } from './invoice.entity.js';
+export { ExternalGroupConnector } from './external-group-connector.entity.js';
+export { ExternalGroupProposal } from './external-group-proposal.entity.js';

@@ -35,6 +35,7 @@ import { AssistantModule } from './modules/assistant/assistant.module.js';
 import { InvoicesModule } from './modules/invoices/invoices.module.js';
 import { OpportunitiesModule } from './modules/opportunities/opportunities.module.js';
 import { AgentsModule } from './modules/agents/agents.module.js';
+import { GroupConnectorsModule } from './modules/group-connectors/group-connectors.module.js';
 
 @Module({
   imports: [
@@ -73,6 +74,7 @@ import { AgentsModule } from './modules/agents/agents.module.js';
     InvoicesModule,
     OpportunitiesModule,
     AgentsModule,
+    GroupConnectorsModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: JwtAuthGuard }],

@@ -14,7 +14,8 @@ import { Pagination } from '@/components/Pagination';
 import { ModerationAdmin } from '@/components/ModerationAdmin';
 import { AnalyticsFunnel } from '@/components/AnalyticsFunnel';
 import { AiTextSuggestion } from '@/components/AiTextSuggestion';
-import type { AdminStats, AdminSubscription, ArtisanFormalization, Listing, Order, Role, Shop, User } from '@/lib/types';
+import { parseFormalizationDocumentUrls } from '@/lib/formalization';
+import type { AdminStats, AdminSubscription, ArtisanFormalization, Listing, Order, Role, Service, Shop, User } from '@/lib/types';
 
 interface ServiceDashboardStats {
   stats: {
@@ -340,22 +341,56 @@ export default function AdminPage() {
           {!data.formalizations.length ? <p className="rounded-md bg-stone-50 p-4 text-sm text-stone-600">{english ? 'No formalization file received yet.' : 'Aucun dossier reçu pour le moment.'}</p> : (
             <div className="space-y-4">
               {data.formalizations.map((record) => {
-                let documentUrls: string[] = [];
-                try {
-                  const parsed = record.documentsUrl ? JSON.parse(record.documentsUrl) : [];
-                  documentUrls = Array.isArray(parsed) ? parsed.filter((url): url is string => typeof url === 'string') : record.documentsUrl ? [record.documentsUrl] : [];
-                } catch {
-                  documentUrls = record.documentsUrl ? [record.documentsUrl] : [];
-                }
+                const documentUrls = parseFormalizationDocumentUrls(record.documentsUrl);
+                const profile: User & { shops?: Shop[]; services?: Service[] } = record.artisanProfile ?? record.artisan;
+                const profileLocation = [profile?.city, profile?.district, profile?.neighborhood, profile?.location].filter(Boolean).join(' · ');
                 return (
                   <article key={record.id} className="rounded-md border border-stone-200 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <h3 className="font-semibold text-stone-900">{record.businessName}</h3>
-                        <p className="mt-1 text-sm text-stone-600">{english ? 'Artisan' : 'Artisan'} : {record.artisan?.name ?? 'Artisan'} · {record.artisan?.email}</p>
+                        <p className="mt-1 text-sm text-stone-600">{english ? 'Artisan' : 'Artisan'} : {profile?.name ?? 'Artisan'} · {profile?.email}</p>
                         <p className="mt-1 text-sm text-stone-600">{english ? 'Registration' : 'Enregistrement'} : {record.registrationNumber || (english ? 'Not provided' : 'Non renseigné')} · {english ? 'Tax ID' : 'Identifiant fiscal'} : {record.taxId || (english ? 'Not provided' : 'Non renseigné')}</p>
                         <span className="mt-2 inline-block rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700">{english ? ({ draft: 'Draft', submitted: 'Submitted', in_review: 'Under review', approved: 'Approved', rejected: 'Rejected' }[record.status] ?? record.status) : record.status}</span>
                       </div>
+                      <details className="mt-4 rounded-md border border-stone-200 bg-stone-50 p-4">
+                        <summary className="cursor-pointer font-medium text-stone-900">{english ? 'Complete artisan profile' : 'Profil complet de l’artisan'}</summary>
+                        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-2 text-sm text-stone-700">
+                            <p><strong>{english ? 'Name' : 'Nom'} :</strong> {profile?.name || (english ? 'Not provided' : 'Non renseigné')}</p>
+                            <p><strong>E-mail :</strong> {profile?.email || (english ? 'Not provided' : 'Non renseigné')}</p>
+                            <p><strong>{english ? 'Phone' : 'Téléphone'} :</strong> {profile?.phone || (english ? 'Not provided' : 'Non renseigné')}</p>
+                            <p><strong>WhatsApp :</strong> {profile?.whatsappPhone || (english ? 'Not provided' : 'Non renseigné')}</p>
+                            <p><strong>{english ? 'Location' : 'Localisation'} :</strong> {profileLocation || (english ? 'Not provided' : 'Non renseignée')}</p>
+                            <p><strong>{english ? 'Gender' : 'Genre'} :</strong> {profile?.gender || (english ? 'Not provided' : 'Non renseigné')}</p>
+                            <p><strong>{english ? 'Email verified' : 'E-mail vérifié'} :</strong> {profile?.verifiedEmail ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+                          </div>
+                          <div className="space-y-2 text-sm text-stone-700">
+                            <p><strong>RCCM :</strong> {profile?.hasRccm === null || profile?.hasRccm === undefined ? (english ? 'Not provided' : 'Non renseigné') : profile.hasRccm ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+                            <p><strong>NIU :</strong> {profile?.hasNiu === null || profile?.hasNiu === undefined ? (english ? 'Not provided' : 'Non renseigné') : profile.hasNiu ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+                            <p><strong>{english ? 'Professional artisan card' : 'Carte professionnelle d’artisan'} :</strong> {profile?.hasProfessionalArtisanCard === null || profile?.hasProfessionalArtisanCard === undefined ? (english ? 'Not provided' : 'Non renseigné') : profile.hasProfessionalArtisanCard ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+                            <p><strong>{english ? 'Professional account' : 'Compte professionnel'} :</strong> {profile?.hasProfessionalAccount === null || profile?.hasProfessionalAccount === undefined ? (english ? 'Not provided' : 'Non renseigné') : profile.hasProfessionalAccount ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+                            <p><strong>{english ? 'Fixed workshop' : 'Atelier fixe'} :</strong> {profile?.hasFixedWorkshop === null || profile?.hasFixedWorkshop === undefined ? (english ? 'Not provided' : 'Non renseigné') : profile.hasFixedWorkshop ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+                          </div>
+                        </div>
+                        {profile?.bio ? <p className="mt-4 whitespace-pre-wrap text-sm text-stone-700"><strong>{english ? 'Biography' : 'Présentation'} :</strong> {profile.bio}</p> : null}
+                        {profile?.shops?.length ? (
+                          <div className="mt-4">
+                            <h4 className="text-sm font-semibold text-stone-900">{english ? 'Shops' : 'Boutiques'} ({profile.shops.length})</h4>
+                            <ul className="mt-2 space-y-2 text-sm text-stone-700">
+                              {profile.shops.map((shop) => <li key={shop.id} className="rounded-md bg-white p-3"><strong>{shop.name}</strong> · {shop.category || (english ? 'Category not provided' : 'Catégorie non renseignée')} · {shop.city || (english ? 'City not provided' : 'Ville non renseignée')} · {shop.status} · {shop.kycDocuments?.length ?? 0} {english ? 'KYC document(s)' : 'pièce(s) KYC'}</li>)}
+                            </ul>
+                          </div>
+                        ) : <p className="mt-4 text-sm text-stone-500">{english ? 'No shop linked.' : 'Aucune boutique associée.'}</p>}
+                        {profile?.services?.length ? (
+                          <div className="mt-4">
+                            <h4 className="text-sm font-semibold text-stone-900">{english ? 'Services' : 'Services'} ({profile.services.length})</h4>
+                            <ul className="mt-2 space-y-2 text-sm text-stone-700">
+                              {profile.services.map((service) => <li key={service.id} className="rounded-md bg-white p-3"><strong>{service.title}</strong> · {service.category} · {service.status} · {service.priceMin ?? service.price ?? (english ? 'Price not provided' : 'Prix non renseigné')} FCFA</li>)}
+                            </ul>
+                          </div>
+                        ) : <p className="mt-4 text-sm text-stone-500">{english ? 'No service linked.' : 'Aucun service associé.'}</p>}
+                      </details>
                       <div className="flex flex-wrap gap-2">
                         {record.status !== 'approved' && <button type="button" onClick={() => void reviewFormalization(record, 'approved')} className="rounded-md bg-green-700 px-3 py-2 text-sm font-medium text-white hover:bg-green-800">{english ? 'Approve' : 'Approuver'}</button>}
                         {record.status !== 'in_review' && record.status !== 'approved' && <button type="button" onClick={() => void reviewFormalization(record, 'in_review')} className="rounded-md border border-amber-300 px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50">{english ? 'Under review' : 'En examen'}</button>}

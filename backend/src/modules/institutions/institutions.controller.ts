@@ -6,10 +6,15 @@ import { InstitutionGuard } from './institution.guard.js';
 import { ArtisanGuard } from './artisan.guard.js';
 import { InstitutionsService } from './institutions.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { Public } from '../auth/public.decorator.js';
 
 @Controller('institutions')
 export class InstitutionsController {
   constructor(private readonly service: InstitutionsService, private readonly storage: StorageService) {}
+
+  @Public()
+  @Get('partners')
+  partners() { return this.service.listPartners(); }
 
   @UseGuards(InstitutionGuard)
   @Post('upload-media')
@@ -134,6 +139,12 @@ export class InstitutionsController {
 
   @Get('formalizations/me')
   myFormalization(@CurrentUser() user: AuthUser) { return this.service.getMyFormalization(user.id); }
+
+  @UseGuards(ArtisanGuard)
+  @Patch('formalizations/me/documents')
+  updateMyFormalizationDocuments(@CurrentUser() user: AuthUser, @Body('documentUrls') documentUrls: string[]) {
+    return this.service.updateMyFormalizationDocuments(user.id, documentUrls);
+  }
 
   @Post('formalizations')
   submitFormalization(@CurrentUser() user: AuthUser, @Body() body: { businessName: string; registrationNumber?: string; taxId?: string; documentsUrl?: string }) {

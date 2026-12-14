@@ -1,15 +1,17 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { startTransition, useEffect, useRef, useState } from 'react';
+import useSWR from 'swr';
 import { api } from '@/lib/api';
-import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
 import { PRODUCT_CATEGORIES, categoryGroups, categoryLabel } from '@/lib/categories';
-import { SHOP_OPTIONAL_DOCS, SHOP_REQUIRED_DOCS, type KycDocument, type ShopType } from '@/lib/types';
+import type { ShopType } from '@/lib/types';
 import { GeographyFields } from '@/components/GeographyFields';
+import { parseFormalizationDocumentUrls } from '@/lib/formalization';
 const LocationPicker = dynamic(() => import('@/components/LocationPicker').then((module) => module.LocationPicker), { ssr: false, loading: () => <div className="h-64 animate-pulse rounded-md bg-stone-100" /> });
 
 const SHOP_TYPES: ShopType[] = ['artisan', 'reseller', 'individual'];
@@ -43,10 +45,10 @@ export default function CreateShopPage() {
   const [mobileMoneyProvider, setMobileMoneyProvider] = useState<'momo' | 'orange_money' | 'both'>('momo');
   const [whatsappPhone, setWhatsappPhone] = useState('');
   const [deliveryMethods, setDeliveryMethods] = useState<('workshop' | 'home' | 'carrier')[]>(['workshop', 'home']);
-  const [docs, setDocs] = useState<KycDocument[]>([]);
-  const [uploading, setUploading] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const { data: formalizationRecord } = useSWR(user?.role === 'artisan' ? ['my-formalization', user.id] : null, api.myFormalization);
+  const formalizationDocumentUrls = parseFormalizationDocumentUrls(formalizationRecord?.documentsUrl);
 
   useEffect(() => () => { locationRequest.current += 1; }, []);
 
@@ -63,7 +65,6 @@ export default function CreateShopPage() {
     });
   }, [ready, user, router]);
 
-  const requiredDocs = SHOP_REQUIRED_DOCS[type];
   const hasPaymentNumbers = mobileMoneyProvider === 'both'
     ? Boolean(momoNumber.trim() && orangeMoneyNumber.trim())
     : Boolean((mobileMoneyProvider === 'momo' ? momoNumber : orangeMoneyNumber).trim());
@@ -121,24 +122,6 @@ export default function CreateShopPage() {
     }
   };
 
-  const uploadDoc = async (label: string, file: File) => {
-    setUploading(label);
-    setError('');
-    try {
-      if (file.size > 10 * 1024 * 1024) {
-        throw new Error('Le fichier dépasse la limite de 10 Mo.');
-      }
-      const uploaded = await api.uploadKycDocument(file);
-      setDocs((prev) => [...prev.filter((doc) => doc.label !== label), { label, ...uploaded }]);
-    } catch (error) {
-      setError(error instanceof ApiError || error instanceof Error
-        ? error.message
-        : 'Le téléversement a échoué. Vérifiez le format, la taille et la configuration Cloudinary.');
-    } finally {
-      setUploading(null);
-    }
-  };
-
   const handleSubmit = async () => {
     if (locating) return;
     if (coordinatesError) {
@@ -165,7 +148,10 @@ export default function CreateShopPage() {
         mobileMoneyProvider,
         deliveryMode: deliveryMethods[0] === 'home' ? 'home' : 'workshop',
         deliveryMethods,
-        kycDocuments: docs,
+        kycDocuments: formalizationDocumentUrls.map((url, index) => ({
+          label: `formalization_document_${index + 1}`,
+          url,
+        })),
         isWomenLed,
         isCooperative,
       });
@@ -262,29 +248,22 @@ export default function CreateShopPage() {
           <details className="rounded-md border border-stone-200 p-3">
             <summary className="cursor-pointer text-sm font-medium text-stone-700">{t('create_shop_add_documents')} <span className="font-normal text-stone-500">({t('create_shop_optional')})</span></summary>
             <p className="mt-2 text-xs text-stone-500">{t('create_shop_documents_help')}</p>
-            <div className="mt-3 space-y-3">
-              {[...requiredDocs, ...SHOP_OPTIONAL_DOCS[type]].map((req) => {
-                const doc = docs.find((item) => item.label === req.label);
-                return (
-                  <div key={req.label}>
-                    <label htmlFor={`doc-${req.label}`} className="block text-sm font-medium">
-                      {req.labelFr} {doc && <span className="text-green-700">✓ {t('create_shop_document_provided')}</span>}
-                    </label>
-                    <input
-                      id={`doc-${req.label}`}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,application/pdf"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (file) uploadDoc(req.label, file);
-                      }}
-                      className="mt-1 w-full rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-stone-700 file:mr-3 file:rounded-md file:border-0 file:bg-amber-700 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-amber-800"
-                    />
-                    {uploading === req.label && <p className="mt-1 text-sm text-stone-500">{t('create_shop_uploading')}</p>}
-                  </div>
-                );
-              })}
-            </div>
+            {formalizationDocumentUrls.length ? (
+              <div className="mt-3 space-y-2">
+                <p className="text-sm font-medium">{language === 'en' ? 'Formalization documents already on your profile' : 'Pièces de formalisation déjà présentes sur votre profil'}</p>
+                {formalizationDocumentUrls.map((url, index) => (
+                  <a key={url} href={url} target="_blank" rel="noreferrer" className="block truncate rounded-md bg-stone-50 px-3 py-2 text-sm text-amber-800 underline">
+                    {language === 'en' ? 'Formalization document' : 'Pièce de formalisation'} {index + 1}
+                  </a>
+                ))}
+                <p className="text-xs text-stone-500">{language === 'en' ? 'These documents are optional and will be reused when creating the shop.' : 'Ces pièces sont facultatives et seront réutilisées lors de la création de la boutique.'}</p>
+              </div>
+            ) : (
+              <div className="mt-3 space-y-2">
+                <p className="text-xs text-stone-500">{language === 'en' ? 'No formalization document yet. Add or replace documents from your profile.' : 'Aucune pièce de formalisation pour le moment. Ajoutez-les ou remplacez-les depuis votre profil.'}</p>
+                <Link href="/profile" className="text-sm font-medium text-amber-800 underline">{language === 'en' ? 'Manage formalization documents' : 'Gérer les pièces de formalisation'}</Link>
+              </div>
+            )}
           </details>
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex gap-3">
@@ -297,7 +276,7 @@ export default function CreateShopPage() {
             </button>
             <button
               type="button"
-              disabled={!hasPaymentNumbers || uploading !== null}
+              disabled={!hasPaymentNumbers}
               onClick={() => setStep(3)}
               className="flex-1 rounded-md bg-amber-700 py-2 font-medium text-white hover:bg-amber-800 disabled:opacity-60"
             >

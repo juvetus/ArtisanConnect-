@@ -1,9 +1,30 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DistributionAgentService } from './distribution-agent.service.js';
 import { FollowUpAgentService } from './follow-up-agent.service.js';
-import { QualificationAgentService } from './qualification-agent.service.js';
+import { CATEGORY_KEYWORDS, inferCategory, QualificationAgentService } from './qualification-agent.service.js';
 
 describe('ArtisanConnect agents', () => {
+  it('recognizes every supported ArtisanConnect category', () => {
+    expect(CATEGORY_KEYWORDS).toHaveLength(93);
+    for (const { category, keywords } of CATEGORY_KEYWORDS) {
+      expect(inferCategory(`J’ai besoin de ${keywords[0]} pour réaliser ce projet`), category).toBe(category);
+    }
+  });
+
+  it('uses Cameroon-oriented aliases for common local requests', () => {
+    const cases = [
+      ['Je veux faire une installation de climatisation', 'froid'],
+      ['Je cherche un carreleur pour poser les carreaux', 'maconnerie'],
+      ['Nous voulons un groupe électrogène pour la boutique', 'maintenance_groupes_electrogenes'],
+      ['Il faut réparer la machine à laver', 'electromenager'],
+      ['Besoin d’une nounou pour garder les enfants', 'garde_enfants'],
+      ['Cherche un artisan pour faire du ndop', 'tissage'],
+    ] as const;
+    for (const [description, category] of cases) {
+      expect(inferCategory(description)).toBe(category);
+    }
+  });
+
   it('asks for missing qualification fields before creating a request', async () => {
     const customerRequests = { create: vi.fn() };
     const agent = new QualificationAgentService(customerRequests as never);

@@ -455,6 +455,9 @@ export const api = {
 
   myFormalization: () => request<ArtisanFormalization | null>('/institutions/formalizations/me'),
 
+  updateMyFormalizationDocuments: (documentUrls: string[]) =>
+    patch<ArtisanFormalization>('/institutions/formalizations/me/documents', { documentUrls }),
+
   submitFormalization: (data: { businessName: string; registrationNumber?: string; taxId?: string; documentsUrl?: string }) =>
     post<ArtisanFormalization>('/institutions/formalizations', data),
 
@@ -730,6 +733,46 @@ export const api = {
     getBusinessRequestArtisanCandidates: (id: string) => request<{ id: string; name?: string | null; location?: string | null }[]>(`/customer-requests/admin/${id}/artisan-candidates`),
     assignBusinessRequestArtisans: (id: string, artisanIds: string[]) => post<{ success: boolean; contactedArtisanIds: string[] }>(`/customer-requests/admin/${id}/assign-artisans`, { artisanIds }),
     replyToUnmatchedCustomerRequest: (id: string, message: string) => post<{ success: boolean; adminReply: string; adminRepliedAt: string }>(`/customer-requests/admin/${id}/reply`, { message }),
+    getGroupConnectors: () => request<{
+      connectors: {
+        id: string;
+        platform: 'meta' | 'whatsapp' | 'linkedin' | 'google';
+        enabled: boolean;
+        keywords: string[];
+        region: string | null;
+        lastSearchAt: string | null;
+        adapterAvailable: boolean;
+      }[];
+      proposals: {
+        id: string;
+        platform: 'meta' | 'whatsapp' | 'linkedin' | 'google';
+        externalId: string;
+        name: string;
+        url: string;
+        description: string | null;
+        region: string | null;
+        relevanceScore: number;
+        reason: string;
+        status: 'proposed' | 'approved' | 'rejected' | 'request_prepared' | 'request_sent';
+        requestMessage: string | null;
+        reviewNotes: string | null;
+        requestPreparedAt: string | null;
+        requestSentAt: string | null;
+        createdAt: string;
+      }[];
+    }>('/admin/group-connectors'),
+    configureGroupConnector: (platform: 'meta' | 'whatsapp' | 'linkedin' | 'google', data: { enabled: boolean; keywords: string[]; region?: string }) =>
+      patch(`/admin/group-connectors/${platform}/config`, data),
+    searchGroupConnector: (platform: 'meta' | 'whatsapp' | 'linkedin' | 'google') =>
+      post<{ count: number }>(`/admin/group-connectors/${platform}/search`, {}),
+    reviewGroupProposal: (id: string, decision: 'approve' | 'reject', notes?: string) =>
+      post(`/admin/group-connectors/proposals/${id}/review`, { decision, notes }),
+    prepareGroupRequest: (id: string, message: string) =>
+      post(`/admin/group-connectors/proposals/${id}/prepare-request`, { message }),
+    markGroupRequestSent: (id: string) =>
+      post(`/admin/group-connectors/proposals/${id}/mark-request-sent`, {}),
+    sendGroupRequest: (id: string) =>
+      post(`/admin/group-connectors/proposals/${id}/send-request`, {}),
     completeCustomerRequest: (id: string) => post(`/customer-requests/${id}/complete`, {}),
     getOpenCustomerRequests: (filters: { category?: string; city?: string } = {}) => request<{ id: string; category: string; city: string; neighborhood?: string | null; description: string; requestType?: 'personal' | 'business'; organizationName?: string | null; requestedQuantity?: number | null; budgetMin?: number | null; budgetMax?: number | null; requestedDate?: string | null; fileUrls?: string[] | null; status: CustomerRequestStatus; createdAt: string; deliveredAt?: string | null; paymentStatus?: 'unpaid' | 'pending' | 'paid'; paymentMethod?: 'momo' | 'cash' | null; paymentAmount?: number | null; client?: { name?: string | null; contactPreference?: 'platform' | 'whatsapp' | 'both'; contactPhone?: string | null }; matchScore?: number; targeted?: boolean; alreadyAnswered?: boolean; awarded?: boolean; awardedToMe?: boolean; myResponse?: { price?: number; days?: number; message: string; status?: 'accepted' | 'rejected'; updatedAt?: string } | null }[]>(`/customer-requests/artisan/open?category=${encodeURIComponent(filters.category ?? '')}&city=${encodeURIComponent(filters.city ?? '')}`),
     getCustomerRequestStats: () => request<{ requestsReceived: number; responsesSent: number; openRequests: number; averageResponseMinutes: number }>('/customer-requests/artisan/stats'),

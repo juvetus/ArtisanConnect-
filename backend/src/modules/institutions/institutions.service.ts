@@ -1,7 +1,7 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { ArtisanFormalization, InstitutionalProgram, InstitutionalResource, Listing, Order, ProgramApplication, User } from '../../entities/index.js';
+import { ArtisanFormalization, InstitutionalProgram, InstitutionalResource, Listing, Order, ProgramApplication, Service, Shop, User } from '../../entities/index.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { isDemoMode } from '../../demo-mode.js';
 import { normalizeGeography, normalizedGeographySql, validateGeography, type InstitutionGeography } from './institution-geography.js';
@@ -20,11 +20,21 @@ export class InstitutionsService {
     @InjectRepository(InstitutionalProgram) private programs: Repository<InstitutionalProgram>,
     @InjectRepository(ArtisanFormalization) private formalizations: Repository<ArtisanFormalization>,
     @InjectRepository(ProgramApplication) private applications: Repository<ProgramApplication>,
+    @InjectRepository(Shop) private shops: Repository<Shop>,
+    @InjectRepository(Service) private services: Repository<Service>,
     private notificationsService: NotificationsService,
   ) {}
 
   async listResources() {
     return this.resources.find({ where: { published: true, ...(isDemoMode() ? {} : { isDemo: false }) }, relations: { institution: true }, order: { createdAt: 'DESC' } });
+  }
+
+  async listPartners(): Promise<Array<Pick<User, 'id' | 'name' | 'city' | 'district'>>> {
+    return this.users.find({
+      where: { role: 'institution', isActive: true, ...(isDemoMode() ? {} : { isDemo: false }) },
+      select: { id: true, name: true, city: true, district: true },
+      order: { name: 'ASC' },
+    });
   }
 
   async listPrograms() {
@@ -125,6 +135,29 @@ export class InstitutionsService {
 
   async getMyFormalization(userId: string) {
     return this.formalizations.findOne({ where: { artisan: { id: userId } }, relations: { artisan: true, reviewedBy: true } });
+  }
+
+  async updateMyFormalizationDocuments(userId: string, documentUrls: unknown) {
+    if (!Array.isArray(documentUrls) || documentUrls.length > 5 ||
+      documentUrls.some((url) => typeof url !== 'string' || !url.trim())) {
+      throw new BadRequestException('Ajoutez jusqu’à 5 URL de justificatifs valides');
+    }
+    const urls = [...new Set(documentUrls.map((url) => url.trim()))];
+    let record = await this.getMyFormalization(userId);
+    if (!record) {
+      const artisan = await this.users.findOne({ where: { id: userId } });
+      if (!artisan) throw new NotFoundException('Artisan introuvable');
+      record = this.formalizations.create({
+        artisan,
+        businessName: artisan.name?.trim() || artisan.email,
+        documentsUrl: JSON.stringify(urls),
+        status: 'draft',
+        progress: 0,
+      });
+    } else {
+      record.documentsUrl = JSON.stringify(urls);
+    }
+    return this.formalizations.save(record);
   }
 
   async submitFormalization(userId: string, data: { businessName: string; registrationNumber?: string; taxId?: string; documentsUrl?: string }) {
@@ -231,17 +264,33 @@ export class InstitutionsService {
   }
 
   async listFormalizations(institutionId?: string) {
-    if (institutionId) {
-      return this.formalizations.find({
+    const records = institutionId
+      ? await this.formalizations.find({
         where: [
           { reviewedBy: { id: institutionId } },
           { status: 'submitted' },
         ],
         relations: { artisan: true, reviewedBy: true },
         order: { updatedAt: 'DESC' },
-      });
-    }
-    return this.formalizations.find({ relations: { artisan: true, reviewedBy: true }, order: { updatedAt: 'DESC' } });
+      })
+      : await this.formalizations.find({ relations: { artisan: true, reviewedBy: true }, order: { updatedAt: 'DESC' } });
+    const artisanIds = [...new Set(records.map((record) => record.artisan?.id).filter((id): id is string => Boolean(id)))];
+    if (!artisanIds.length) return records;
+    const [shops, services] = await Promise.all([
+      this.shops.find({ where: { sellerId: In(artisanIds) }, order: { createdAt: 'DESC' } }),
+      this.services.find({ where: artisanIds.map((id) => ({ artisan: { id } })), relations: { artisan: true }, order: { updatedAt: 'DESC' } }),
+    ]);
+    return records.map((record) => {
+      const artisanId = record.artisan?.id;
+      return {
+        ...record,
+        artisanProfile: {
+          ...record.artisan,
+          shops: shops.filter((shop) => shop.sellerId === artisanId),
+          services: services.filter((service) => service.artisan?.id === artisanId),
+        },
+      };
+    });
   }
 
   async reviewFormalization(institutionId: string, id: string, status: FormalizationStatus, notes?: string) {

@@ -453,6 +453,10 @@ export interface ProgramApplication {
 export interface ArtisanFormalization {
   id: string;
   artisan: User;
+  artisanProfile?: User & {
+    shops?: Shop[];
+    services?: Service[];
+  };
   businessName: string;
   registrationNumber?: string | null;
   taxId?: string | null;
