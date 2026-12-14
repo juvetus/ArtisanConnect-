@@ -100,7 +100,7 @@ export const api = {
   publishOpportunity: (id: string, data: { title: string; organization: string; location: string; summary: string; deadline: string; trades: string[] }) => post<Opportunity>(`/opportunities/admin/notices/${id}/publish`, data),
   archiveOpportunity: (id: string) => post<Opportunity>(`/opportunities/admin/notices/${id}/archive`),
 
-  register: (data: { email?: string; phone?: string; password: string; name: string; role: Role; gender?: 'female' | 'male' | 'cooperative' | 'other'; city?: string; district?: string; neighborhood?: string }) =>
+  register: (data: { email?: string; phone?: string; password: string; name: string; role: Role; gender?: 'female' | 'male' | 'cooperative' | 'other'; city?: string; district?: string; neighborhood?: string; partnerId?: string }) =>
     post<User & { developmentOtp?: string; accountStatus?: string; verificationEmailSent?: boolean }>('/auth/register', data),
 
   login: (data: { identifier: string; password: string }) => post<AuthSession>('/auth/login', data),
@@ -348,6 +348,8 @@ export const api = {
   adminDeleteUser: (id: string) => delete_<void>(`/admin/users/${id}`),
 
   institutionResources: () => request<InstitutionalResource[]>('/institutions/resources'),
+
+  institutionPartners: () => request<Array<{ id: string; name: string; city: string | null; district: string | null }>>('/institutions/partners'),
 
   institutionPrograms: () => request<InstitutionalProgram[]>('/institutions/programs'),
 
