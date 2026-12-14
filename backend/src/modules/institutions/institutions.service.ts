@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { ArtisanFormalization, InstitutionalProgram, InstitutionalResource, Listing, Order, ProgramApplication, Service, Shop, User } from '../../entities/index.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { isDemoMode } from '../../demo-mode.js';
@@ -31,7 +31,12 @@ export class InstitutionsService {
 
   async listPartners(): Promise<Array<Pick<User, 'id' | 'name' | 'city' | 'district'>>> {
     return this.users.find({
-      where: { role: 'institution', isActive: true, ...(isDemoMode() ? {} : { isDemo: false }) },
+      where: isDemoMode()
+        ? { role: 'institution', isActive: true }
+        : [
+            { role: 'institution', isActive: true, isDemo: false },
+            { role: 'institution', isActive: true, isDemo: IsNull() },
+          ],
       select: { id: true, name: true, city: true, district: true },
       order: { name: 'ASC' },
     });

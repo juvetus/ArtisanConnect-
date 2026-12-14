@@ -284,11 +284,39 @@ export class AuthService {
     };
   }
 
+  async sendPasswordResetForUser(userId: string) {
+      const user = await this.usersService.findById(userId);
+      if (!user || !user.isActive) {
+        throw new BadRequestException('Utilisateur introuvable ou désactivé.');
+      }
+      if (!user.email || user.email.endsWith('@phone.artisanconnect.local')) {
+        throw new BadRequestException('Cette relance nécessite une adresse e-mail enregistrée.');
+      }
+      const token = randomBytes(32).toString('hex');
+      const expires = new Date(Date.now() + 60 * 60 * 1000);
+      await this.usersService.setPasswordResetToken(user.id, token, expires);
+      const resetUrl = `${this.getFrontendUrl()}/reset-password?token=${token}`;
+      try {
+        const sent = await this.emailService.sendPasswordResetEmail({
+          to: user.email,
+          userName: user.name || 'Utilisateur ArtisanConnect',
+          resetUrl,
+        });
+        if (!sent) throw new Error('Email provider did not send the reset link');
+      } catch (error) {
+        this.logger.error(`Erreur lors de l'envoi du lien de mot de passe à ${user.email} : ${(error as Error).message}`);
+        throw new ServiceUnavailableException('L’envoi du lien de réinitialisation a échoué.');
+      }
+      return {
+        success: true,
+        message: 'Un lien authentifié de changement de mot de passe a été envoyé.',
+      };
+  }
+
   async forgotPassword(email: string) {
     if (!email) {
       throw new BadRequestException('L’adresse email est requise.');
     }
-
     const user = await this.usersService.findByEmail(email.toLowerCase().trim());
     if (user && user.isActive) {
       const token = randomBytes(32).toString('hex');

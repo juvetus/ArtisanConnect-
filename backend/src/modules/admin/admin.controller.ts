@@ -6,6 +6,7 @@ import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { PdfService } from '../reports/pdf.service.js';
 import type { Response } from 'express';
 import { InstitutionsService } from '../institutions/institutions.service.js';
+import { AuthService } from '../auth/auth.service.js';
 
 @Controller('admin')
 @UseGuards(AdminPanelGuard)
@@ -15,6 +16,7 @@ export class AdminController {
     private readonly emailService: EmailService,
     private readonly pdfService: PdfService,
     private readonly institutionsService: InstitutionsService,
+    private readonly authService: AuthService,
   ) {}
 
   private assertAdmin(user: AuthUser) {
@@ -139,6 +141,12 @@ export class AdminController {
   updateUserStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { isActive: boolean }) {
     this.assertAdmin(user);
     return this.adminService.setUserActive(id, body.isActive);
+  }
+
+  @Post('users/:id/send-password-reset')
+  sendPasswordReset(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    this.assertAdmin(user);
+    return this.authService.sendPasswordResetForUser(id);
   }
 
   @Delete('users/:id')

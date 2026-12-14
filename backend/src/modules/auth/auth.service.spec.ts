@@ -15,9 +15,13 @@ function createAuthService() {
     update: vi.fn(),
     setVerificationToken: vi.fn(),
     setPhoneVerification: vi.fn(),
+    setPasswordResetToken: vi.fn(),
   };
   const jwtService = { sign: vi.fn(() => 'test-token') };
-  const emailService = { sendVerificationEmail: vi.fn().mockResolvedValue(true) };
+  const emailService = {
+    sendVerificationEmail: vi.fn().mockResolvedValue(true),
+    sendPasswordResetEmail: vi.fn().mockResolvedValue(true),
+  };
   const smsService = {};
   const configService = { get: vi.fn((_key: string, defaultValue?: string) => defaultValue) };
   const service = new AuthService(
@@ -58,6 +62,29 @@ describe('AuthService.register email validation', () => {
     expect(result.verifiedEmail).toBe(false);
     expect(result.verificationEmailSent).toBe(true);
     expect(usersService.create).toHaveBeenCalledWith('user@example.com', 'Password123!', 'Test User', 'client', undefined, { city: undefined, district: undefined, neighborhood: undefined }, undefined);
+  });
+
+  it('sends a secure password reset link for an active user', async () => {
+    const { service, usersService, emailService } = createAuthService();
+    usersService.findById.mockResolvedValue({
+      id: 'user-1',
+      email: 'artisan@example.com',
+      name: 'Awa',
+      isActive: true,
+    });
+
+    await expect(service.sendPasswordResetForUser('user-1')).resolves.toMatchObject({
+      success: true,
+    });
+    expect(usersService.setPasswordResetToken).toHaveBeenCalledWith(
+      'user-1',
+      expect.any(String),
+      expect.any(Date),
+    );
+    expect(emailService.sendPasswordResetEmail).toHaveBeenCalledWith(expect.objectContaining({
+      to: 'artisan@example.com',
+      resetUrl: expect.stringContaining('/reset-password?token='),
+    }));
   });
 
   it('passes declared artisan geography to account creation', async () => {

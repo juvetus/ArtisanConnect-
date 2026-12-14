@@ -712,6 +712,12 @@ function AdminUserRow({ member, english, roleLabel, changeRole, runAdminAction }
   const whatsappHref = phone
     ? `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(whatsappMessage)}`
     : null;
+  const sendPasswordReset = async () => {
+    if (!confirm(english
+      ? `Send a secure password change link to ${member.email}?`
+      : `Envoyer un lien sécurisé de changement de mot de passe à ${member.email} ?`)) return;
+    await runAdminAction(() => api.adminSendPasswordReset(member.id));
+  };
   const location = [member.city, member.district, member.neighborhood, member.location].filter(Boolean).join(' · ');
   const createdAt = member.createdAt ? new Date(member.createdAt).toLocaleString(english ? 'en-GB' : 'fr-FR') : null;
   const updatedAt = member.updatedAt ? new Date(member.updatedAt).toLocaleString(english ? 'en-GB' : 'fr-FR') : null;
@@ -783,6 +789,7 @@ function AdminUserRow({ member, english, roleLabel, changeRole, runAdminAction }
           ))}
         </div>
         <div className="mt-4 flex flex-wrap gap-3">
+          <button type="button" onClick={() => void sendPasswordReset()} className="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800">{english ? 'Send password change link' : 'Envoyer le lien de changement de mot de passe'}</button>
           <a href={`mailto:${member.email}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`} className="rounded-md bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-800">{english ? 'Relaunch by email' : 'Relancer par e-mail'}</a>
           {whatsappHref ? <a href={whatsappHref} target="_blank" rel="noreferrer" className="rounded-md bg-green-700 px-3 py-2 text-sm font-medium text-white hover:bg-green-800">{english ? 'Relaunch by WhatsApp' : 'Relancer sur WhatsApp'}</a> : null}
           {!phone ? <p className="text-sm text-stone-500">{english ? 'No WhatsApp phone is available.' : 'Aucun numéro WhatsApp disponible.'}</p> : null}

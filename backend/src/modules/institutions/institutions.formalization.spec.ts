@@ -4,6 +4,7 @@ import { InstitutionsService } from './institutions.service.js';
 function createService() {
   const users = {
     findOne: vi.fn(),
+    find: vi.fn(),
   };
   const formalizations = {
     findOne: vi.fn(),
@@ -70,6 +71,26 @@ describe('InstitutionsService formalization documents', () => {
       'https://example.test/5',
       'https://example.test/6',
     ])).rejects.toThrow('jusqu’à 5');
+  });
+
+  it('includes admin-added partners whose isDemo value is null', async () => {
+    const { service, users } = createService();
+    users.find.mockResolvedValue([{
+      id: 'partner-1',
+      name: 'Tekou Digital',
+      city: 'Yaoundé',
+      district: null,
+    }]);
+
+    await expect(service.listPartners()).resolves.toEqual([
+      expect.objectContaining({ id: 'partner-1', name: 'Tekou Digital' }),
+    ]);
+    expect(users.find).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.arrayContaining([
+        expect.objectContaining({ isDemo: false }),
+        expect.objectContaining({ isDemo: expect.any(Object) }),
+      ]),
+    }));
   });
 
   it('adds complete shop and service details to each formalization profile', async () => {

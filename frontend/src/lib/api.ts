@@ -345,6 +345,9 @@ export const api = {
   adminSetUserStatus: (id: string, isActive: boolean) =>
     patch<User>(`/admin/users/${id}/status`, { isActive }),
 
+  adminSendPasswordReset: (id: string) =>
+    post<{ success: boolean; message: string }>(`/admin/users/${id}/send-password-reset`, {}),
+
   adminDeleteUser: (id: string) => delete_<void>(`/admin/users/${id}`),
 
   institutionResources: () => request<InstitutionalResource[]>('/institutions/resources'),
