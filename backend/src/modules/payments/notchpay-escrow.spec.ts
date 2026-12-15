@@ -121,4 +121,70 @@ describe('EscrowService Notch Pay callbacks', () => {
       authorizationUrl: payment.notchpayAuthorizationUrl,
     });
   });
+
+  it('retries initialization when a stale reference has no Notch Pay transaction', async () => {
+    const payment = {
+      orderId: 'order-stale',
+      status: 'pending',
+      notchpayReference: 'order-stale',
+      notchpayTransactionId: null,
+      notchpayAuthorizationUrl: null,
+    };
+    const paymentRepository = {
+      findOne: vi.fn().mockResolvedValue(payment),
+      save: vi.fn(async (entity) => entity),
+    };
+    const manager = {
+      findOne: vi.fn().mockResolvedValue(payment),
+      save: vi.fn(async (entity) => entity),
+      update: vi.fn(),
+    };
+    const dataSource = {
+      getRepository: vi.fn().mockReturnValue(paymentRepository),
+      transaction: vi.fn(async (callback: (transactionManager: typeof manager) => Promise<unknown>) => callback(manager)),
+    };
+    const notchPayService = {
+      getPaymentStatus: vi.fn(),
+      initializePayment: vi.fn().mockResolvedValue({
+        reference: 'order-stale',
+        transactionId: 'pay-stale',
+        status: 'PENDING',
+        authorizationUrl: 'https://pay.notchpay.co/pay-stale',
+      }),
+    };
+    const service = new EscrowService(
+      { findOne: vi.fn().mockResolvedValue({
+        id: 'order-stale',
+        buyerId: 'buyer-stale',
+        sellerId: 'seller-stale',
+        paymentMethod: 'orange_money',
+        totalPrice: 25000,
+        status: 'pending',
+      }) } as never,
+      dataSource as never,
+      {} as never,
+      {} as never,
+      notchPayService as never,
+      {} as never,
+    );
+
+    const result = await service.initiateNotchPayPayment(
+      'order-stale',
+      'buyer-stale',
+      'orange_money',
+      '237670000000',
+    );
+
+    expect(notchPayService.getPaymentStatus).not.toHaveBeenCalled();
+    expect(notchPayService.initializePayment).toHaveBeenCalledWith(expect.objectContaining({
+      reference: 'order-stale',
+      method: 'orange_money',
+    }));
+    expect(result).toMatchObject({
+      reference: 'order-stale',
+      transactionId: 'pay-stale',
+      status: 'PENDING',
+      authorizationUrl: 'https://pay.notchpay.co/pay-stale',
+    });
+  });
 });
