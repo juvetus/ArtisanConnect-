@@ -205,6 +205,10 @@ describe('SubscriptionsService', () => {
         paymentStatus: null,
       });
       expect(notchPay.getPaymentStatus).toHaveBeenCalledWith('trx.test_sub-1', 'SUB-sub-1-test');
+      expect(repository.findOne).toHaveBeenCalledWith({
+        where: { userId: 'artisan-1', paymentReference: 'SUB-sub-1-test' },
+        relations: { plan: true },
+      });
     });
 
     it('exposes outstanding balance while keeping the active plan entitlement', async () => {

@@ -456,11 +456,14 @@ export class SubscriptionsService {
 
   async confirmMomoPayment(userId: string, referenceId: string): Promise<Subscription> {
     const subscriptionId = referenceId.startsWith('SUB-') ? referenceId.replace('SUB-', '') : referenceId;
+    const isSubscriptionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(subscriptionId);
     const subscription = await this.subscriptionRepository.findOne({
-      where: [
-        { userId, paymentReference: referenceId },
-        { userId, id: subscriptionId },
-      ],
+      where: isSubscriptionId
+        ? [
+            { userId, paymentReference: referenceId },
+            { userId, id: subscriptionId },
+          ]
+        : { userId, paymentReference: referenceId },
       relations: { plan: true },
     });
     if (!subscription) throw new NotFoundException('Abonnement introuvable pour cette référence MoMo');
