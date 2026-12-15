@@ -1,3 +1,5 @@
+import { BadRequestException } from '@nestjs/common';
+
 export type InstitutionPeriod = 'month' | 'quarter' | 'year';
 
 export interface InstitutionPeriodBucket {
@@ -55,5 +57,4 @@ export function parseInstitutionPeriod(value?: string): InstitutionPeriod {
   if (value === 'quarter' || value === 'year') return value;
   throw new BadRequestException('Période invalide');
 }
-import { BadRequestException } from '@nestjs/common';
 
