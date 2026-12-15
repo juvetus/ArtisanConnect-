@@ -33,6 +33,8 @@ interface NotchPayApiResponse {
   transaction?: {
     id?: string;
     reference?: string;
+    merchant_reference?: string;
+    trxref?: string;
     status?: string;
   };
 }
@@ -115,8 +117,8 @@ export class NotchPayService {
     });
 
     const transaction = response.transaction;
-    const transactionId = String(transaction?.id || '').trim();
-    const reference = String(transaction?.reference || input.reference).trim();
+    const transactionId = String(transaction?.id || transaction?.reference || '').trim();
+    const reference = String(transaction?.merchant_reference || transaction?.trxref || input.reference).trim();
     if (!transactionId) {
       throw new BadGatewayException('Notch Pay n’a pas retourné l’identifiant de transaction');
     }
@@ -136,34 +138,34 @@ export class NotchPayService {
     };
   }
 
-  async getPaymentStatus(reference: string): Promise<NotchPayPaymentResult> {
-    if (!reference.trim()) {
-      throw new BadRequestException('La référence Notch Pay est requise');
+  async getPaymentStatus(transactionId: string, expectedReference: string): Promise<NotchPayPaymentResult> {
+    if (!transactionId.trim() || !expectedReference.trim()) {
+      throw new BadRequestException('Les références Notch Pay sont requises');
     }
     if (this.mode === 'mock') {
       return {
-        reference,
-        transactionId: `NOTCHPAY-MOCK-${reference}`,
+        reference: expectedReference,
+        transactionId: `NOTCHPAY-MOCK-${expectedReference}`,
         status: 'PENDING',
       };
     }
 
     const response = await this.get<NotchPayApiResponse>(
-      `/payments/${encodeURIComponent(reference)}`,
+      `/payments/${encodeURIComponent(transactionId)}`,
     );
     const transaction = response.transaction;
-    const transactionId = String(transaction?.id || '').trim();
-    const returnedReference = String(transaction?.reference || reference).trim();
-    if (!transactionId) {
+    const returnedTransactionId = String(transaction?.id || transaction?.reference || '').trim();
+    const returnedReference = String(transaction?.merchant_reference || transaction?.trxref || expectedReference).trim();
+    if (!returnedTransactionId) {
       throw new BadGatewayException('Notch Pay n’a pas retourné l’identifiant de transaction');
     }
-    if (returnedReference !== reference) {
+    if (returnedReference !== expectedReference) {
       throw new BadGatewayException('La référence Notch Pay retournée ne correspond pas');
     }
 
     return {
       reference: returnedReference,
-      transactionId,
+      transactionId: returnedTransactionId,
       status: this.parseStatus(transaction?.status),
       message: response.message,
     };

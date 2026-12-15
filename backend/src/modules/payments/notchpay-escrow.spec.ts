@@ -46,7 +46,7 @@ describe('EscrowService Notch Pay callbacks', () => {
       data: { reference: 'order-1' },
     });
 
-    expect(notchPayService.getPaymentStatus).toHaveBeenCalledWith('order-1');
+    expect(notchPayService.getPaymentStatus).toHaveBeenCalledWith('pay-1', 'order-1');
     expect(payment.status).toBe('confirmed');
     expect(manager.update).toHaveBeenCalledWith(expect.anything(), 'order-1', { status: 'confirmed' });
     expect(invoicesService.issueForOrder).toHaveBeenCalledWith('order-1');

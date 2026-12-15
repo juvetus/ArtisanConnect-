@@ -21,8 +21,8 @@ describe('NotchPayService', () => {
       code: 201,
       message: 'Payment initialized',
       transaction: {
-        id: 'pay-1',
-        reference: 'order-1',
+        reference: 'trx.test_pay-1',
+        merchant_reference: 'order-1',
         status: 'pending',
       },
       authorization_url: 'https://pay.notchpay.co/pay-1',
@@ -43,7 +43,7 @@ describe('NotchPayService', () => {
       description: 'Commande ArtisanConnect',
     })).resolves.toMatchObject({
       reference: 'order-1',
-      transactionId: 'pay-1',
+      transactionId: 'trx.test_pay-1',
       status: 'PENDING',
       authorizationUrl: 'https://pay.notchpay.co/pay-1',
     });
@@ -68,8 +68,8 @@ describe('NotchPayService', () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
       code: 202,
       transaction: {
-        id: 'pay-1',
-        reference: 'order-1',
+        reference: 'trx.test_pay-1',
+        merchant_reference: 'order-1',
         status: 'complete',
       },
     }));
@@ -80,9 +80,9 @@ describe('NotchPayService', () => {
       NOTCHPAY_WEBHOOK_HASH: 'hsk_live_123',
     }) as never);
 
-    await expect(service.getPaymentStatus('order-1')).resolves.toMatchObject({
+    await expect(service.getPaymentStatus('trx.test_pay-1', 'order-1')).resolves.toMatchObject({
       reference: 'order-1',
-      transactionId: 'pay-1',
+      transactionId: 'trx.test_pay-1',
       status: 'SUCCESS',
     });
   });

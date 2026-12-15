@@ -53,7 +53,10 @@ export class EscrowService {
     if (!payment) throw new NotFoundException('Paiement introuvable');
     if (payment.status !== 'pending') throw new BadRequestException('Ce paiement a déjà été traité');
     if (payment.notchpayReference && payment.notchpayTransactionId) {
-      const previousResult = await this.notchPayService.getPaymentStatus(payment.notchpayReference);
+      const previousResult = await this.notchPayService.getPaymentStatus(
+        payment.notchpayTransactionId,
+        payment.notchpayReference,
+      );
       if (previousResult.status === 'PENDING') {
         return {
           reference: previousResult.reference,
@@ -152,7 +155,10 @@ export class EscrowService {
       throw new BadRequestException('Aucune transaction Notch Pay n’est associée à ce paiement');
     }
     if (payment.status === 'refunded') throw new BadRequestException('Ce paiement a été remboursé');
-    const result = await this.notchPayService.getPaymentStatus(payment.notchpayReference);
+    const result = await this.notchPayService.getPaymentStatus(
+      payment.notchpayTransactionId!,
+      payment.notchpayReference,
+    );
     return this.applyNotchPayStatus(payment.orderId, payment.notchpayReference, result);
   }
 
@@ -170,7 +176,10 @@ export class EscrowService {
     }
     const payment = await this.dataSource.getRepository(Payment).findOne({ where: { notchpayReference: reference } });
     if (!payment) throw new NotFoundException('Transaction Notch Pay introuvable');
-    const result = await this.notchPayService.getPaymentStatus(reference);
+    const result = await this.notchPayService.getPaymentStatus(
+      payment.notchpayTransactionId!,
+      reference,
+    );
     return this.applyNotchPayStatus(payment.orderId, reference, result);
   }
 
