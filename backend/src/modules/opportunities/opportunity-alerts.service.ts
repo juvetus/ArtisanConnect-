@@ -128,8 +128,6 @@ export class OpportunityAlertsService {
         JOIN users u ON u.id = p."userId" AND u.role = 'artisan' AND u."isActive" = true AND u."isDemo" IS DISTINCT FROM true
         CROSS JOIN LATERAL (VALUES ('internal'), ('email'), ('whatsapp')) channel(name)
         WHERE o.status = 'published' AND o.deadline > NOW()
-          AND ((u."hasRccm" IS TRUE AND u."hasNiu" IS TRUE AND u."hasProfessionalArtisanCard" IS TRUE)
-            OR EXISTS (SELECT 1 FROM artisan_formalizations f WHERE f."artisanId" = u.id AND f.status = 'approved'))
           AND (channel.name = 'internal' OR (channel.name = 'email' AND p."emailEnabled" AND $2)
             OR (channel.name = 'whatsapp' AND p."whatsappEnabled" AND $1))
         ON CONFLICT ("opportunityId", "userId", channel) DO NOTHING

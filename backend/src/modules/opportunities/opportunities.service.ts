@@ -37,8 +37,9 @@ export class OpportunitiesService {
   async assertEligible(userId: string, manager = this.db.manager): Promise<User> {
     const user = await manager.findOneBy(User, { id: userId });
     if (!user) throw new NotFoundException('Utilisateur introuvable');
-    const approved = await manager.existsBy(ArtisanFormalization, { artisan: { id: userId }, status: 'approved' });
-    if (!isFormalized(user, approved)) throw new ForbiddenException('Accès réservé aux artisans actifs formalisés (RCCM, NIU et carte) ou certifiés');
+    if (user.role !== 'artisan' || !user.isActive) {
+      throw new ForbiddenException('Accès réservé aux artisans actifs');
+    }
     return user;
   }
 

@@ -141,10 +141,8 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
     expect(runs.find((run) => run.source === 'sangobids')).toMatchObject({ status: 'failed', error: 'Source HTTP 429' });
   });
 
-  it('requires formalization or an approved dossier and an active artisan role', async () => {
+  it('allows every active artisan account without requiring formalization', async () => {
     const user = await artisan({ hasNiu: null });
-    await expect(service.assertEligible(user.id)).rejects.toThrow('réservé');
-    await db.getRepository(ArtisanFormalization).save({ artisan: user, businessName: 'Atelier test', status: 'approved', progress: 100 });
     expect((await service.assertEligible(user.id)).id).toBe(user.id);
     await db.getRepository(User).update(user.id, { isActive: false });
     await expect(service.assertEligible(user.id)).rejects.toThrow('réservé');

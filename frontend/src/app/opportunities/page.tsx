@@ -26,7 +26,7 @@ function AlertPreferences({ initial, trades, emailAvailable, whatsappAvailable, 
       finally { setBusy(false); }
     }}>
       <h2 className="text-xl font-semibold">{en ? 'My tender alerts' : 'Mes alertes appels d’offres'}</h2>
-      <p className="text-sm text-stone-600">{en ? 'Choose your trades and opt in to each channel. Only active formalized or certified artisans receive alerts. You can unsubscribe at any time.' : 'Choisissez vos métiers et les canaux souhaités. Seuls les artisans actifs formalisés ou certifiés reçoivent les alertes. Désabonnement possible à tout moment.'}</p>
+      <p className="text-sm text-stone-600">{en ? 'Free access for every active artisan. Choose your trades and opt in to each channel. You can unsubscribe at any time.' : 'Accès gratuit pour tous les artisans actifs. Choisissez vos métiers et les canaux souhaités. Désabonnement possible à tout moment.'}</p>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.subscribed} onChange={(e) => setForm({ ...form, subscribed: e.target.checked })} />{en ? 'Subscribe to matching opportunities (in-app notifications)' : 'Recevoir les opportunités correspondantes (notifications internes)'}</label>
       <OpportunityTradePicker trades={trades} value={form.trades} onChange={(value) => setForm({ ...form, trades: value })} />
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={!emailAvailable} checked={form.emailEnabled} onChange={(e) => setForm({ ...form, emailEnabled: e.target.checked })} />{en ? 'Also receive e-mail alerts (verified address)' : 'Recevoir aussi les alertes e-mail (adresse vérifiée)'}</label>
