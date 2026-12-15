@@ -123,7 +123,7 @@ export const api = {
   assistantGenerate: (data: { task: string; input: string; language?: 'fr' | 'en'; context?: string }) =>
     post<{ content: string; provider: 'ai' | 'local' }>('/assistant/generate', data),
 
-  assistantSuggestClientRequest: (data: { description: string; category?: string; city?: string; neighborhood?: string; budgetMin?: number; budgetMax?: number; requestType?: 'personal' | 'business'; organizationName?: string; requestedQuantity?: number; language?: 'fr' | 'en' }) =>
+  assistantSuggestClientRequest: (data: { description: string; category?: string; city?: string; district?: string; neighborhood?: string; budgetMin?: number; budgetMax?: number; requestType?: 'personal' | 'business'; organizationName?: string; requestedQuantity?: number; language?: 'fr' | 'en' }) =>
     post<{ content: string; provider: 'ai' | 'local' }>('/assistant/suggest-client-request', data),
 
   assistantSuggestOpportunityReply: (data: { description: string; category: string; city: string; neighborhood?: string | null; budgetMin?: number | null; budgetMax?: number | null; requestedDate?: string | null; language?: 'fr' | 'en' }) =>
@@ -741,7 +741,7 @@ export const api = {
       deliveryAddress?: string;
     }) => post(`/service-orders/${id}/client/resubmit-details`, data),
 
-    createCustomerRequest: (data: { category: string; city: string; neighborhood?: string; description: string; budgetMin?: number; budgetMax?: number; requestedDate?: string; contactPreference?: 'platform' | 'whatsapp' | 'both'; contactPhone?: string; requestType?: 'personal' | 'business'; organizationName?: string; requestedQuantity?: number }) => post<{ id: string }>('/customer-requests', data),
+    createCustomerRequest: (data: { category: string; city: string; district?: string; neighborhood?: string; description: string; budgetMin?: number; budgetMax?: number; requestedDate?: string; contactPreference?: 'platform' | 'whatsapp' | 'both'; contactPhone?: string; requestType?: 'personal' | 'business'; organizationName?: string; requestedQuantity?: number }) => post<{ id: string }>('/customer-requests', data),
 
     uploadCustomerRequestPhotos: async (id: string, files: File[]) => {
       const form = new FormData();

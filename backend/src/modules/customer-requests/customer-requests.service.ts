@@ -93,7 +93,7 @@ export class CustomerRequestsService {
     private readonly momo: MomoService,
   ) {}
 
-  async create(clientId: string, data: { category: string; city: string; neighborhood?: string; description: string; budgetMin?: number; budgetMax?: number; requestedDate?: string; contactPreference?: ContactPreference; contactPhone?: string; requestType?: CustomerRequestType; organizationName?: string; requestedQuantity?: number }) {
+  async create(clientId: string, data: { category: string; city: string; district?: string; neighborhood?: string; description: string; budgetMin?: number; budgetMax?: number; requestedDate?: string; contactPreference?: ContactPreference; contactPhone?: string; requestType?: CustomerRequestType; organizationName?: string; requestedQuantity?: number }) {
     if (isDemoMode()) {
       throw new ForbiddenException('La publication de demandes est désactivée en mode démonstration');
     }
@@ -124,6 +124,7 @@ export class CustomerRequestsService {
       requestedQuantity: requestType === 'business' ? data.requestedQuantity! : null,
       category: data.category.trim(),
       city: data.city.trim(),
+      district: data.district?.trim() || null,
       neighborhood: data.neighborhood?.trim() || null,
       description: data.description.trim(),
       budgetMin: data.budgetMin ?? null,

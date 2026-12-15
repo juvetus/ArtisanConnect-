@@ -46,15 +46,19 @@ describe('ArtisanConnect agents', () => {
 
     await expect(agent.qualify('client-1', {
       city: 'Yaoundé',
+      district: 'Yaoundé VII',
+      neighborhood: 'Mendong',
       description: 'Installer une prise électrique dans une chambre',
     })).resolves.toMatchObject({
       status: 'ready',
       request,
-      qualification: { category: 'electricite', city: 'Yaoundé' },
+      qualification: { category: 'electricite', city: 'Yaoundé', district: 'Yaoundé VII', neighborhood: 'Mendong' },
     });
     expect(customerRequests.create).toHaveBeenCalledWith('client-1', expect.objectContaining({
       category: 'electricite',
       city: 'Yaoundé',
+      district: 'Yaoundé VII',
+      neighborhood: 'Mendong',
     }));
   });
 

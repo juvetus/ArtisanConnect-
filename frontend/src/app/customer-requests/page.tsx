@@ -13,6 +13,7 @@ import { CUSTOMER_REQUEST_STATUS_LABELS } from '@/lib/types';
 import { useLanguage } from '@/lib/language-context';
 import { DEMO_MODE } from '@/lib/demo-mode';
 import { DemoBadge } from '@/components/DemoBadge';
+import { GeographyFields } from '@/components/GeographyFields';
 import { MOBILE_MONEY_ENABLED } from '@/lib/pilot-capabilities';
 import { formatXAF } from '@/lib/format';
 
@@ -51,6 +52,7 @@ function CustomerRequestsContent() {
 
   const [category, setCategory] = useState(searchParams.get('category') ?? '');
   const [city, setCity] = useState(searchParams.get('city') ?? '');
+  const [district, setDistrict] = useState(searchParams.get('district') ?? '');
   const [neighborhood, setNeighborhood] = useState(searchParams.get('neighborhood') ?? '');
   const [requestType, setRequestType] = useState<'personal' | 'business'>('personal');
   const [organizationName, setOrganizationName] = useState('');
@@ -127,6 +129,7 @@ function CustomerRequestsContent() {
         description,
         category,
         city,
+        district,
         neighborhood,
         budgetMin: budgetMin ? Number(budgetMin) : undefined,
         budgetMax: budgetMax ? Number(budgetMax) : undefined,
@@ -312,6 +315,7 @@ function CustomerRequestsContent() {
       const created = await api.createCustomerRequest({
         category,
         city,
+        district,
         neighborhood,
         description,
         budgetMin: budgetMin ? Number(budgetMin) : undefined,
@@ -386,11 +390,8 @@ function CustomerRequestsContent() {
             <p className="text-xs text-stone-500 sm:col-span-2">{english ? 'Your brief will be reviewed by the ArtisanConnect team before selected artisans are contacted.' : 'Votre brief sera vérifié par l’équipe ArtisanConnect avant la sélection des artisans à contacter.'}</p>
           </div>
         ) : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div><label htmlFor="request-category" className="block text-sm font-medium text-stone-700">{selectedNeed ? (english ? `Trade for ${selectedNeed.titleEn} *` : `Métier pour ${selectedNeed.titleFr} *`) : (english ? 'Trade or category *' : 'Métier ou catégorie *')}</label><input id="request-category" required value={category} onChange={(event) => setCategory(event.target.value)} placeholder={english ? 'Carpentry, sewing, plumbing…' : 'Menuiserie, couture, plomberie…'} className="field mt-1" /></div>
-          <div><label htmlFor="request-city" className="block text-sm font-medium text-stone-700">{english ? 'City *' : 'Ville *'}</label><input id="request-city" required value={city} onChange={(event) => setCity(event.target.value)} placeholder="Douala, Yaoundé…" className="field mt-1" /></div>
-        </div>
-        <div><label htmlFor="request-neighborhood" className="block text-sm font-medium text-stone-700">{english ? 'Neighborhood' : 'Quartier'}</label><input id="request-neighborhood" value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} className="field mt-1" /></div>
+        <div><label htmlFor="request-category" className="block text-sm font-medium text-stone-700">{selectedNeed ? (english ? `Trade for ${selectedNeed.titleEn} *` : `Métier pour ${selectedNeed.titleFr} *`) : (english ? 'Trade or category *' : 'Métier ou catégorie *')}</label><input id="request-category" required value={category} onChange={(event) => setCategory(event.target.value)} placeholder={english ? 'Carpentry, sewing, plumbing…' : 'Menuiserie, couture, plomberie…'} className="field mt-1" /></div>
+        <GeographyFields value={{ city, district, neighborhood }} onChange={(value) => { setCity(value.city); setDistrict(value.district); setNeighborhood(value.neighborhood); }} language={language} requiredCity />
         <div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label htmlFor="request-description" className="block text-sm font-medium text-stone-700">{english ? 'Describe what you need *' : 'Décrivez votre besoin *'}</label>
