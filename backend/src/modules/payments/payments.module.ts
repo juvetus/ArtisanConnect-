@@ -4,17 +4,17 @@ import { Order, Payment } from '../../entities/index.js';
 import { PaymentsService } from './payments.service.js';
 import { EscrowService } from './escrow.service.js';
 import { OrangeMoneyService } from './orange-money.service.js';
-import { NotchPayService } from './notchpay.service.js';
+import { NotchPayModule } from './notchpay.module.js';
 import { PaymentsController } from './payments.controller.js';
 import { ShopsModule } from '../shops/shops.module.js';
 import { MomoModule } from '../momo/momo.module.js';
 import { InvoicesModule } from '../invoices/invoices.module.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Payment, Order]), ShopsModule, MomoModule, InvoicesModule],
+  imports: [TypeOrmModule.forFeature([Payment, Order]), ShopsModule, MomoModule, InvoicesModule, NotchPayModule],
   controllers: [PaymentsController],
-  providers: [PaymentsService, EscrowService, OrangeMoneyService, NotchPayService],
-  exports: [PaymentsService, EscrowService, OrangeMoneyService, NotchPayService],
+  providers: [PaymentsService, EscrowService, OrangeMoneyService],
+  exports: [PaymentsService, EscrowService, OrangeMoneyService],
 })
 export class PaymentsModule {}
 
