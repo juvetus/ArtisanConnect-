@@ -567,25 +567,25 @@ export const api = {
   // --- Workflow escrow Orange Money ---
 
   startWebpayment: (orderId: string, payerPhone: string) =>
-    post<{ externalId: string; internalId: string; redirectUrl?: string | null; status: 'PENDING' | 'SUCCESS'; message?: string }>(
+    post<{ reference: string; transactionId: string; authorizationUrl?: string | null; status: 'PENDING' | 'SUCCESS'; message?: string }>(
       `/payments/order/${orderId}/webpayment`,
       { payerPhone },
     ),
 
-  startIwomipayPayment: (
+  startNotchPayPayment: (
     orderId: string,
     method: 'momo' | 'orange_money' | 'card',
     payerPhone: string,
-    cardDetails?: { firstName: string; lastName: string; email: string; address: string; city: string },
+    customerDetails?: { name: string; email: string; address: string; city: string },
   ) =>
-    post<{ externalId: string; internalId: string; redirectUrl?: string | null; status: 'PENDING' | 'SUCCESS'; message?: string }>(
-      `/payments/order/${orderId}/iwomipay`,
-      { method, payerPhone, cardDetails },
+    post<{ reference: string; transactionId: string; authorizationUrl?: string | null; status: 'PENDING' | 'SUCCESS'; message?: string }>(
+      `/payments/order/${orderId}/notchpay`,
+      { method, payerPhone, customerDetails },
     ),
 
-  getIwomipayStatus: (orderId: string) =>
+  getNotchPayStatus: (orderId: string) =>
     request<{ status: 'PENDING' | 'SUCCESS' | 'FAILED'; paymentStatus: Payment['status']; message?: string }>(
-      `/payments/iwomipay/status/${orderId}`,
+      `/payments/notchpay/status/${orderId}`,
     ),
 
   confirmAvailability: (orderId: string) =>

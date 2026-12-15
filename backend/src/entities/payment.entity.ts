@@ -43,6 +43,15 @@ export class Payment {
   @Column({ type: 'text', nullable: true })
   iwomipayRedirectUrl: string | null;
 
+  @Column({ type: 'varchar', nullable: true })
+  notchpayReference: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  notchpayTransactionId: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  notchpayAuthorizationUrl: string | null;
+
   @Column({ nullable: true, type: 'timestamp' })
   cashConfirmedAt: Date;
 

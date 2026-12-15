@@ -19,6 +19,12 @@ function hasConfiguredSecret(value: string | undefined): boolean {
 }
 
 export function isLivePlatformPayment(method: string): boolean {
+  if (process.env.NOTCHPAY_MODE === 'live'
+    && hasConfiguredSecret(process.env.NOTCHPAY_PUBLIC_KEY)
+    && ['momo', 'orange_money', 'card'].includes(method)) {
+    return true;
+  }
+
   if (method === 'momo') {
     return process.env.MOMO_TARGET_ENVIRONMENT?.toLowerCase() === 'production'
       && process.env.MOMO_MODE === 'live'

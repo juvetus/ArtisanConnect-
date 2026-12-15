@@ -70,7 +70,7 @@ export default function OrdersPage() {
   const [momoPhones, setMomoPhones] = useState<Record<string, string>>({});
   const [momoError, setMomoError] = useState<Record<string, string>>({});
   const [cardDetails, setCardDetails] = useState<Record<string, { name: string; email: string; address: string; city: string }>>({});
-  const [iwomipayStatuses, setIwomipayStatuses] = useState<Record<string, 'PENDING' | 'SUCCESS' | 'FAILED'>>({});
+  const [notchPayStatuses, setNotchPayStatuses] = useState<Record<string, 'PENDING' | 'SUCCESS' | 'FAILED'>>({});
 
   const run = async (id: string, action: () => Promise<unknown>) => {
     setBusyId(id);
@@ -82,7 +82,7 @@ export default function OrdersPage() {
     }
   };
 
-  const payWithIwomipay = async (order: Order, method: 'momo' | 'orange_money' | 'card') => {
+  const payWithNotchPay = async (order: Order, method: 'momo' | 'orange_money' | 'card') => {
     const payerPhone = (momoPhones[order.id] ?? user?.phone ?? '').trim();
     if (!payerPhone) {
       setMomoError((current) => ({ ...current, [order.id]: 'Veuillez saisir un numéro de téléphone valide pour le paiement.' }));
@@ -97,40 +97,39 @@ export default function OrdersPage() {
     setBusyId(order.id);
     setMomoError((current) => ({ ...current, [order.id]: '' }));
     try {
-      const payment = await api.startIwomipayPayment(
+      const payment = await api.startNotchPayPayment(
         order.id,
         method,
         payerPhone,
         method === 'card' ? {
-          firstName: nameParts[0],
-          lastName: nameParts.slice(1).join(' '),
+          name: nameParts.join(' '),
           email: details.email.trim(),
           address: details.address.trim(),
           city: details.city.trim(),
         } : undefined,
       );
-      setIwomipayStatuses((current) => ({ ...current, [order.id]: payment.status }));
-      if (payment.redirectUrl) {
-        window.location.assign(payment.redirectUrl);
+      setNotchPayStatuses((current) => ({ ...current, [order.id]: payment.status }));
+      if (payment.authorizationUrl) {
+        window.location.assign(payment.authorizationUrl);
         return;
       }
       await mutate();
     } catch (error) {
       setMomoError((current) => ({
         ...current,
-        [order.id]: error instanceof Error ? error.message : 'Impossible de démarrer le paiement Iwomipay.',
+        [order.id]: error instanceof Error ? error.message : 'Impossible de démarrer le paiement Notch Pay.',
       }));
     } finally {
       setBusyId(null);
     }
   };
 
-  const refreshIwomipayStatus = async (order: Order) => {
+  const refreshNotchPayStatus = async (order: Order) => {
     setBusyId(order.id);
     setMomoError((current) => ({ ...current, [order.id]: '' }));
     try {
-      const result = await api.getIwomipayStatus(order.id);
-      setIwomipayStatuses((current) => ({ ...current, [order.id]: result.status }));
+      const result = await api.getNotchPayStatus(order.id);
+      setNotchPayStatuses((current) => ({ ...current, [order.id]: result.status }));
       await mutate();
     } catch (error) {
       setMomoError((current) => ({
@@ -153,6 +152,18 @@ export default function OrdersPage() {
   useEffect(() => {
     if (ready && !user) router.push('/login');
   }, [ready, user, router]);
+
+  useEffect(() => {
+    const reference = new URLSearchParams(window.location.search).get('reference');
+    if (ready && user && reference) {
+      void api.getNotchPayStatus(reference)
+        .then(() => mutate())
+        .catch((error) => setMomoError((current) => ({
+          ...current,
+          [reference]: error instanceof Error ? error.message : 'Impossible de vérifier le paiement Notch Pay.',
+        })));
+    }
+  }, [ready, user, mutate]);
 
   if (!ready || !user || isLoading) return <p className="text-stone-600">{t('action_loading')}</p>;
 
@@ -299,7 +310,7 @@ export default function OrdersPage() {
                           {momoError[order.id] && <p className="mt-1 text-xs text-red-600">{momoError[order.id]}</p>}
                         </div>
                         <button
-                          onClick={() => void payWithIwomipay(order, 'momo')}
+                          onClick={() => void payWithNotchPay(order, 'momo')}
                           disabled={!MOBILE_MONEY_ENABLED || busyId === order.id}
                           className="rounded-md bg-orange-600 px-3 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
@@ -307,7 +318,7 @@ export default function OrdersPage() {
                         </button>
                       </div>
                     )}
-                    {order.paymentMethod === 'orange_money' && order.payment?.status === 'pending' && (!order.payment.iwomipayInternalId || iwomipayStatuses[order.id] === 'FAILED') && (
+                    {order.paymentMethod === 'orange_money' && order.payment?.status === 'pending' && (!order.payment.notchpayTransactionId || notchPayStatuses[order.id] === 'FAILED') && (
                       <>
                         <input
                           aria-label={english ? 'Orange Money payer phone number' : 'Numéro Orange Money à débiter'}
@@ -319,7 +330,7 @@ export default function OrdersPage() {
                           className="w-44 rounded-md border border-stone-200 px-3 py-2 text-sm outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-100"
                         />
                         <button
-                          onClick={() => void payWithIwomipay(order, 'orange_money')}
+                          onClick={() => void payWithNotchPay(order, 'orange_money')}
                           disabled={!MOBILE_MONEY_ENABLED || busyId === order.id}
                           className="rounded-md bg-orange-600 px-3 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
@@ -330,7 +341,7 @@ export default function OrdersPage() {
                     {order.paymentMethod === 'card' && order.payment?.status === 'pending' && (
                       <div className="grid w-full gap-2 sm:grid-cols-2">
                         <p role="note" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2">
-                          {english ? 'Step 1: billing details. Card number, expiry date and security code are entered only on the secure IWOMIPAY page. Sandbox: use only test details supplied by IWOMIPAY.' : 'Étape 1 : coordonnées de facturation. Le numéro de carte, la date d’expiration et le cryptogramme sont saisis uniquement sur la page sécurisée IWOMIPAY. Sandbox : utilisez uniquement les données de test fournies par IWOMIPAY.'}
+                          {english ? 'Step 1: billing details. Card number, expiry date and security code are entered only on the secure Notch Pay page.' : 'Étape 1 : coordonnées de facturation. Le numéro de carte, la date d’expiration et le cryptogramme sont saisis uniquement sur la page sécurisée Notch Pay.'}
                         </p>
                         <input
                           aria-label={english ? 'Cardholder full name' : 'Prénom et nom du titulaire'}
@@ -365,7 +376,7 @@ export default function OrdersPage() {
                           className="rounded-md border border-stone-200 px-3 py-2 text-sm"
                         />
                         <input
-                          aria-label={english ? 'Contact phone (required by IWOMIPAY)' : 'Téléphone de contact (requis par IWOMIPAY)'}
+                          aria-label={english ? 'Contact phone (required by Notch Pay)' : 'Téléphone de contact (requis par Notch Pay)'}
                           type="tel"
                           autoComplete="tel"
                           value={momoPhones[order.id] ?? user.phone ?? ''}
@@ -374,28 +385,28 @@ export default function OrdersPage() {
                           className="rounded-md border border-stone-200 px-3 py-2 text-sm"
                         />
                         <button
-                          onClick={() => void payWithIwomipay(order, 'card')}
+                          onClick={() => void payWithNotchPay(order, 'card')}
                           disabled={!MOBILE_MONEY_ENABLED || busyId === order.id}
                           className="rounded-md bg-orange-600 px-3 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50"
                         >
-                          {english ? 'Continue to IWOMIPAY (sandbox)' : 'Continuer vers IWOMIPAY (sandbox)'}
+                          {english ? 'Continue to Notch Pay' : 'Continuer vers Notch Pay'}
                         </button>
                       </div>
                     )}
-                    {order.payment?.status === 'pending' && order.payment.iwomipayInternalId && order.paymentMethod !== 'card' && iwomipayStatuses[order.id] !== 'FAILED' && (
+                    {order.payment?.status === 'pending' && order.payment.notchpayTransactionId && order.paymentMethod !== 'card' && notchPayStatuses[order.id] !== 'FAILED' && (
                       <button
-                        onClick={() => void refreshIwomipayStatus(order)}
+                        onClick={() => void refreshNotchPayStatus(order)}
                         disabled={!MOBILE_MONEY_ENABLED || busyId === order.id}
                         className="rounded-md border border-orange-300 px-3 py-2 text-sm font-medium text-orange-800 hover:bg-orange-50 disabled:opacity-50"
                       >
                         {english ? 'Check payment status' : 'Vérifier le statut du paiement'}
                       </button>
                     )}
-                    {order.payment?.status === 'pending' && order.payment.iwomipayInternalId && order.paymentMethod === 'card' && (
+                    {order.payment?.status === 'pending' && order.payment.notchpayTransactionId && order.paymentMethod === 'card' && (
                       <p role="note" className="text-xs text-stone-600">
                         {english
-                          ? 'Card payment status verification is not available in the Iwomipay sandbox yet.'
-                          : 'La vérification du statut des paiements carte n’est pas encore disponible dans le sandbox Iwomipay.'}
+                          ? 'Card payment status can be refreshed with the secure Notch Pay checkout.'
+                          : 'Le statut du paiement carte peut être actualisé depuis le checkout sécurisé Notch Pay.'}
                       </p>
                     )}
                     {(order.deliveryMethod === 'carrier' ? order.carrierVerified : order.sellerConfirmedAvailability) && !order.buyerConfirmedReception && (

@@ -158,7 +158,7 @@ export class PaymentsService {
     if (
       process.env.NODE_ENV === 'production'
       || process.env.ORANGE_MONEY_MODE !== 'mock'
-      || process.env.IWOMIPAY_MODE === 'sandbox'
+      || process.env.NOTCHPAY_MODE !== 'mock'
     ) {
       throw new ForbiddenException('La confirmation mock Orange Money est désactivée');
     }

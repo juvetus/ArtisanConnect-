@@ -40,6 +40,9 @@ export default defineRailway((ctx) => {
       MOMO_API_KEY: ctx.shared.MOMO_API_KEY,
       MOMO_SUBSCRIPTION_KEY: ctx.shared.MOMO_SUBSCRIPTION_KEY,
       MOMO_WEBHOOK_SECRET: ctx.shared.MOMO_WEBHOOK_SECRET,
+      NOTCHPAY_MODE: "test",
+      NOTCHPAY_PUBLIC_KEY: ctx.shared.NOTCHPAY_TEST_PUBLIC_KEY,
+      NOTCHPAY_WEBHOOK_HASH: ctx.shared.NOTCHPAY_TEST_WEBHOOK_HASH,
       SMTP_ENABLED: "true",
       SMTP_HOST: "smtp-relay.brevo.com",
       SMTP_PORT: "587",
@@ -74,6 +77,7 @@ export default defineRailway((ctx) => {
       NEXT_PUBLIC_PHONE_AUTH_ENABLED: "true",
       NEXT_PUBLIC_DEMO_MODE: "false",
       NEXT_PUBLIC_MOBILE_MONEY_MODE: "test",
+      NEXT_PUBLIC_MOBILE_MONEY_ENABLED: "true",
       NEXT_PUBLIC_CARRIER_MODE: "simulation",
     },
   });

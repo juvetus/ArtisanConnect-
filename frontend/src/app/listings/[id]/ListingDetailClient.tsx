@@ -124,20 +124,19 @@ export default function ListingDetailClient({ listing, rating, reviews }: {
       trackEvent('order_created', { targetId: listing.id, label: listing.category, city: listing.shop?.city ?? undefined });
       if (paymentMethod !== 'cash') {
         const cardParts = selectedCardName.split(/\s+/);
-        const payment = await api.startIwomipayPayment(
+        const payment = await api.startNotchPayPayment(
           order.id,
           paymentMethod,
           selectedPayerPhone,
-          paymentMethod === 'card' ? {
-            firstName: cardParts[0],
-            lastName: cardParts.slice(1).join(' '),
+            paymentMethod === 'card' ? {
+            name: cardParts.join(' '),
             email: selectedCardEmail,
             address: cardAddress.trim(),
             city: selectedCardCity,
           } : undefined,
         );
-        if (payment.redirectUrl) {
-          window.location.assign(payment.redirectUrl);
+        if (payment.authorizationUrl) {
+          window.location.assign(payment.authorizationUrl);
           return;
         }
         router.push('/orders');
@@ -356,7 +355,7 @@ export default function ListingDetailClient({ listing, rating, reviews }: {
                 />
                 <span>
                   <strong>Carte bancaire</strong>
-                  <span className="block text-xs text-stone-500">{MOBILE_MONEY_ENABLED ? 'Saisie de la carte sur la page sécurisée IWOMIPAY (sandbox)' : t('mobile_money_coming_soon')}</span>
+                  <span className="block text-xs text-stone-500">{MOBILE_MONEY_ENABLED ? 'Saisie de la carte sur la page sécurisée Notch Pay' : t('mobile_money_coming_soon')}</span>
                 </span>
               </label>}
               <label className={`flex items-center gap-3 rounded-md border p-3 text-sm ${MOBILE_MONEY_ENABLED ? 'cursor-pointer border-stone-200 hover:border-orange-500' : 'cursor-not-allowed border-stone-200 bg-stone-100 text-stone-500'}`}>
@@ -456,14 +455,14 @@ export default function ListingDetailClient({ listing, rating, reviews }: {
         {paymentMethod === 'card' && (
           <div role="note" className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             <strong>Étape 1 : coordonnées de facturation</strong>
-            <p className="mt-1">Renseignez vos coordonnées ci-dessous, puis continuez vers IWOMIPAY. Le numéro de carte, la date d&apos;expiration et le cryptogramme seront saisis uniquement sur sa page sécurisée. Ce parcours est en sandbox : utilisez uniquement les données de test fournies par IWOMIPAY.</p>
+            <p className="mt-1">Renseignez vos coordonnées ci-dessous, puis continuez vers Notch Pay. Le numéro de carte, la date d&apos;expiration et le cryptogramme seront saisis uniquement sur sa page sécurisée.</p>
           </div>
         )}
 
         {paymentMethod !== 'cash' && (
           <div className="mt-4">
             <label htmlFor="payerPhone" className="block text-sm font-medium">
-              {paymentMethod === 'momo' ? 'Numéro MoMo' : paymentMethod === 'orange_money' ? 'Numéro Orange Money' : 'Téléphone de contact (requis par IWOMIPAY)'}
+              {paymentMethod === 'momo' ? 'Numéro MoMo' : paymentMethod === 'orange_money' ? 'Numéro Orange Money' : 'Téléphone de contact (requis par Notch Pay)'}
             </label>
             <input
               id="payerPhone"
@@ -495,7 +494,7 @@ export default function ListingDetailClient({ listing, rating, reviews }: {
               Ville
               <input value={cardCity ?? user?.city ?? ''} onChange={(event) => setCardCity(event.target.value)} autoComplete="address-level2" className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 outline-none focus:border-amber-600" />
             </label>
-            <p className="text-xs text-stone-500 sm:col-span-2">Les coordonnées de carte sont saisies uniquement sur la page sécurisée d’Iwomipay; elles ne transitent pas par ArtisanConnect.</p>
+            <p className="text-xs text-stone-500 sm:col-span-2">Les coordonnées de carte sont saisies uniquement sur la page sécurisée Notch Pay; elles ne transitent pas par ArtisanConnect.</p>
           </div>
         )}
 
@@ -520,7 +519,7 @@ export default function ListingDetailClient({ listing, rating, reviews }: {
             disabled={ordering || listing.stock === 0 || !ready || !hasAvailablePayment || !hasAvailableDelivery}
             className="mt-6 w-full rounded-md bg-amber-700 py-3 font-medium text-white hover:bg-amber-800 disabled:opacity-60"
           >
-            {ordering ? 'Commande en cours…' : user ? paymentMethod === 'card' ? 'Continuer vers IWOMIPAY (sandbox)' : 'Commander' : 'Se connecter pour commander'}
+            {ordering ? 'Commande en cours…' : user ? paymentMethod === 'card' ? 'Continuer vers Notch Pay' : 'Commander' : 'Se connecter pour commander'}
           </button>
         )}
           </>

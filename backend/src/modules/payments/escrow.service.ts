@@ -1,11 +1,10 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { randomBytes } from 'node:crypto';
 import { Order, Payment, Listing, User } from '../../entities/index.js';
 import { ShopsService } from '../shops/shops.service.js';
 import { OrangeMoneyService } from './orange-money.service.js';
-import { IwomipayService, type IwomipayCardDetails, type IwomipayMethod, type IwomipayPaymentResult } from './iwomipay.service.js';
+import { NotchPayService, type NotchPayCustomerDetails, type NotchPayMethod, type NotchPayPaymentResult } from './notchpay.service.js';
 import { calculateCollectedCommissionBreakdown, getPlatformCommissionRate } from './platform-commission.js';
 import { InvoicesService } from '../invoices/invoices.service.js';
 
@@ -26,17 +25,17 @@ export class EscrowService {
     private dataSource: DataSource,
     private shopsService: ShopsService,
     private orangeMoneyService: OrangeMoneyService,
-    private iwomipayService: IwomipayService,
+    private notchPayService: NotchPayService,
     private invoicesService: InvoicesService,
   ) { }
 
-  /** Étape 1 — Initialisation d'un paiement Mobile Money ou carte via Iwomipay. */
-  async initiateIwomipayPayment(
+  /** Étape 1 — Initialisation d'un paiement Mobile Money ou carte via Notch Pay. */
+  async initiateNotchPayPayment(
     orderId: string,
     buyerId: string,
-    method: IwomipayMethod,
+    method: NotchPayMethod,
     payerPhone?: string,
-    cardDetails?: IwomipayCardDetails,
+    customerDetails?: NotchPayCustomerDetails,
   ) {
     const order = await this.ordersRepository.findOne({ where: { id: orderId } });
     if (!order) throw new NotFoundException('Commande introuvable');
@@ -45,96 +44,91 @@ export class EscrowService {
       throw new BadRequestException('Le moyen de paiement ne correspond pas à cette commande');
     }
     if (order.status === 'cancelled') throw new BadRequestException('Cette commande a été annulée');
-    if (!payerPhone?.trim()) throw new BadRequestException('Le numéro Orange Money du payeur est obligatoire');
+    if (method !== 'card' && !payerPhone?.trim()) {
+      throw new BadRequestException('Le numéro du payeur est obligatoire');
+    }
 
     const payment = await this.dataSource.getRepository(Payment).findOne({ where: { orderId } });
     if (!payment) throw new NotFoundException('Paiement introuvable');
     if (payment.status !== 'pending') throw new BadRequestException('Ce paiement a déjà été traité');
-    if (payment.iwomipayExternalId && payment.iwomipayInternalId) {
-      if (method === 'card') {
-        return {
-          externalId: payment.iwomipayExternalId,
-          internalId: payment.iwomipayInternalId,
-          redirectUrl: payment.iwomipayRedirectUrl,
-          status: 'PENDING' as const,
-          message: 'La vérification du statut carte n’est pas disponible dans le sandbox Iwomipay.',
-        };
-      }
-      const previousResult = await this.iwomipayService.checkTransactionStatus(
-        payment.iwomipayInternalId,
-        payment.iwomipayExternalId,
-      );
+    if (payment.notchpayReference) {
+      const previousResult = await this.notchPayService.getPaymentStatus(payment.notchpayReference);
       if (previousResult.status === 'PENDING') {
         return {
-          externalId: previousResult.externalId,
-          internalId: previousResult.internalId,
-          redirectUrl: payment.iwomipayRedirectUrl,
+          reference: previousResult.reference,
+          transactionId: previousResult.transactionId,
+          authorizationUrl: payment.notchpayAuthorizationUrl,
           status: previousResult.status,
           message: previousResult.message,
         };
       }
       if (previousResult.status === 'SUCCESS') {
-        return this.applyIwomipayStatus(orderId, payment.iwomipayInternalId, previousResult);
+        return this.applyNotchPayStatus(orderId, payment.notchpayReference, previousResult);
       }
-      payment.iwomipayExternalId = null;
-      payment.iwomipayInternalId = null;
-      payment.iwomipayRedirectUrl = null;
+      payment.notchpayReference = null;
+      payment.notchpayTransactionId = null;
+      payment.notchpayAuthorizationUrl = null;
       await this.dataSource.getRepository(Payment).save(payment);
     }
 
-    const externalId = payment.iwomipayExternalId || randomBytes(8).toString('hex');
-    if (!payment.iwomipayExternalId) {
-      payment.iwomipayExternalId = externalId;
+    const reference = payment.notchpayReference || orderId;
+    if (!payment.notchpayReference) {
+      payment.notchpayReference = reference;
       await this.dataSource.getRepository(Payment).save(payment);
     }
-    const iwomiResult = await this.iwomipayService.initiatePayment({
+    const notchPayResult = await this.notchPayService.initializePayment({
       amount: Number(order.totalPrice),
-      externalId,
+      reference,
       method,
-      payerPhone,
-      motif: `ArtisanConnect ${orderId.slice(0, 8)}`,
-      cardDetails,
+      customer: {
+        name: customerDetails?.name,
+        email: customerDetails?.email,
+        phone: customerDetails?.phone || payerPhone,
+        address: customerDetails?.address,
+        city: customerDetails?.city,
+      },
+      description: `ArtisanConnect commande ${orderId.slice(0, 8)}`,
     });
-    if (iwomiResult.externalId !== externalId) {
-      throw new BadRequestException('La référence de transaction retournée par Iwomipay ne correspond pas');
+    if (notchPayResult.reference !== reference) {
+      throw new BadRequestException('La référence de transaction retournée par Notch Pay ne correspond pas');
     }
-    if (iwomiResult.status === 'FAILED') {
-      throw new BadRequestException(iwomiResult.message || 'Iwomipay a refusé le paiement');
+    if (notchPayResult.status === 'FAILED') {
+      throw new BadRequestException(notchPayResult.message || 'Notch Pay a refusé le paiement');
     }
 
     await this.dataSource.transaction(async (manager) => {
       const currentPayment = await manager.findOne(Payment, { where: { orderId } });
       if (!currentPayment) throw new NotFoundException('Paiement introuvable');
       if (currentPayment.status !== 'pending') throw new BadRequestException('Ce paiement a déjà été traité');
-      if (currentPayment.iwomipayExternalId !== externalId) {
-        throw new BadRequestException('La transaction Iwomipay de cette commande a changé');
+      if (currentPayment.notchpayReference !== reference) {
+        throw new BadRequestException('La transaction Notch Pay de cette commande a changé');
       }
 
-      currentPayment.iwomipayExternalId = iwomiResult.externalId;
-      currentPayment.iwomipayInternalId = iwomiResult.internalId;
-      currentPayment.iwomipayRedirectUrl = iwomiResult.redirectUrl || null;
-      if (iwomiResult.status === 'SUCCESS') currentPayment.status = 'confirmed';
+      currentPayment.notchpayReference = notchPayResult.reference;
+      currentPayment.notchpayTransactionId = notchPayResult.transactionId;
+      currentPayment.notchpayAuthorizationUrl = notchPayResult.authorizationUrl || null;
+      if (notchPayResult.status === 'SUCCESS') currentPayment.status = 'confirmed';
       await manager.save(currentPayment);
-      if (iwomiResult.status === 'SUCCESS') {
+      if (notchPayResult.status === 'SUCCESS') {
         await manager.update(Order, orderId, { status: 'confirmed' });
       }
     });
-    if (iwomiResult.status === 'SUCCESS') await this.invoicesService.issueForOrder(orderId);
+    if (notchPayResult.status === 'SUCCESS') await this.invoicesService.issueForOrder(orderId);
 
     return {
-      externalId: iwomiResult.externalId,
-      internalId: iwomiResult.internalId,
-      redirectUrl: iwomiResult.redirectUrl || null,
-      status: iwomiResult.status,
-      message: iwomiResult.message,
+      reference: notchPayResult.reference,
+      transactionId: notchPayResult.transactionId,
+      authorizationUrl: notchPayResult.authorizationUrl || null,
+      status: notchPayResult.status,
+      message: notchPayResult.message,
     };
   }
 
   async initiateWebpayment(orderId: string, buyerId: string, payerPhone?: string) {
-    return this.initiateIwomipayPayment(orderId, buyerId, 'orange_money', payerPhone);
+    return this.initiateNotchPayPayment(orderId, buyerId, 'orange_money', payerPhone);
   }
 
-  async checkIwomipayStatus(orderId: string, requesterId: string) {
+  async checkNotchPayStatus(orderId: string, requesterId: string) {
     const order = await this.ordersRepository.findOne({ where: { id: orderId } });
     if (!order) throw new NotFoundException('Commande introuvable');
     if (order.buyerId !== requesterId && order.sellerId !== requesterId) {
@@ -142,54 +136,37 @@ export class EscrowService {
     }
     const payment = await this.dataSource.getRepository(Payment).findOne({ where: { orderId } });
     if (!payment) throw new NotFoundException('Paiement introuvable');
-    if (!payment.iwomipayExternalId || !payment.iwomipayInternalId) {
-      throw new BadRequestException('Aucune transaction Iwomipay n’est associée à ce paiement');
+    if (!payment.notchpayReference) {
+      throw new BadRequestException('Aucune transaction Notch Pay n’est associée à ce paiement');
     }
     if (payment.status === 'refunded') throw new BadRequestException('Ce paiement a été remboursé');
-    if (payment.method === 'card') return this.cardPaymentStatus(payment);
-
-    const result = await this.iwomipayService.checkTransactionStatus(
-      payment.iwomipayInternalId,
-      payment.iwomipayExternalId,
-    );
-    return this.applyIwomipayStatus(orderId, payment.iwomipayInternalId, result);
+    const result = await this.notchPayService.getPaymentStatus(payment.notchpayReference);
+    return this.applyNotchPayStatus(orderId, payment.notchpayReference, result);
   }
 
-  async handleIwomipayCallback(body: Record<string, unknown>) {
-    const externalId = String(body.external_id || '').trim();
-    const internalId = String(body.internal_id || '').trim();
-    if (!externalId || !internalId) {
-      throw new BadRequestException('Références de transaction Iwomipay absentes');
+  async handleNotchPayWebhook(body: Record<string, unknown>) {
+    const eventType = String(body.type || '').trim();
+    if (!['payment.complete', 'payment.failed', 'payment.canceled', 'payment.expired'].includes(eventType)) {
+      throw new BadRequestException('Événement webhook Notch Pay non pris en charge');
     }
-    const payment = await this.dataSource.getRepository(Payment).findOne({ where: { iwomipayExternalId: externalId } });
-    if (!payment || payment.iwomipayInternalId !== internalId) {
-      throw new NotFoundException('Transaction Iwomipay introuvable');
+    const data = body.data && typeof body.data === 'object'
+      ? body.data as Record<string, unknown>
+      : {};
+    const reference = String(data.reference || '').trim();
+    if (!reference) {
+      throw new BadRequestException('Référence Notch Pay absente');
     }
-    if (payment.method === 'card') return this.cardPaymentStatus(payment);
-
-    const result = await this.iwomipayService.checkTransactionStatus(internalId, externalId);
-    return this.applyIwomipayStatus(payment.orderId, internalId, result);
+    const payment = await this.dataSource.getRepository(Payment).findOne({ where: { notchpayReference: reference } });
+    if (!payment) throw new NotFoundException('Transaction Notch Pay introuvable');
+    const result = await this.notchPayService.getPaymentStatus(reference);
+    return this.applyNotchPayStatus(payment.orderId, reference, result);
   }
 
-  private cardPaymentStatus(payment: Payment) {
-    const isConfirmed = payment.status === 'confirmed' || payment.status === 'captured';
-    return {
-      success: true,
-      orderId: payment.orderId,
-      externalId: payment.iwomipayExternalId,
-      internalId: payment.iwomipayInternalId,
-      redirectUrl: payment.iwomipayRedirectUrl,
-      status: isConfirmed ? 'SUCCESS' as const : 'PENDING' as const,
-      paymentStatus: payment.status,
-      message: 'La vérification du statut carte n’est pas disponible dans le sandbox Iwomipay.',
-    };
-  }
-
-  private async applyIwomipayStatus(orderId: string, internalId: string, result: IwomipayPaymentResult) {
+  private async applyNotchPayStatus(orderId: string, reference: string, result: NotchPayPaymentResult) {
     const payment = await this.dataSource.transaction(async (manager) => {
       const currentPayment = await manager.findOne(Payment, { where: { orderId } });
-      if (!currentPayment || currentPayment.iwomipayInternalId !== internalId) {
-        throw new NotFoundException('Transaction Iwomipay introuvable');
+      if (!currentPayment || currentPayment.notchpayReference !== reference) {
+        throw new NotFoundException('Transaction Notch Pay introuvable');
       }
       if (currentPayment.status === 'refunded') throw new BadRequestException('Ce paiement a été remboursé');
       if (result.status === 'SUCCESS' && currentPayment.status === 'pending') {
@@ -204,9 +181,9 @@ export class EscrowService {
     return {
       success: true,
       orderId,
-      externalId: result.externalId,
-      internalId: result.internalId,
-      redirectUrl: payment.iwomipayRedirectUrl,
+      reference: result.reference,
+      transactionId: result.transactionId,
+      authorizationUrl: payment.notchpayAuthorizationUrl,
       status: result.status,
       paymentStatus: payment.status,
       message: result.message,
@@ -220,8 +197,8 @@ export class EscrowService {
     const result = await this.dataSource.transaction(async (manager) => {
       const payment = await manager.findOne(Payment, { where: { orderId } });
       if (!payment) throw new NotFoundException('Paiement Orange Money introuvable');
-      if (payment.iwomipayExternalId || payment.iwomipayInternalId) {
-        throw new BadRequestException('Cette transaction doit être confirmée par le callback Iwomipay');
+      if (payment.notchpayReference) {
+        throw new BadRequestException('Cette transaction doit être confirmée par le webhook Notch Pay');
       }
       if (!payment.orangeMoneyNotifToken) {
         throw new BadRequestException('Aucun jeton de notification Orange Money n’est associé à ce paiement');

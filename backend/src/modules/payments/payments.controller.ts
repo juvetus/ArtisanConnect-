@@ -5,7 +5,7 @@ import { OrangeMoneyService } from './orange-money.service.js';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { Public } from '../auth/public.decorator.js';
 import { MomoService, type MomoWebhookHeaders } from '../momo/momo.service.js';
-import type { IwomipayCardDetails, IwomipayMethod } from './iwomipay.service.js';
+import { NotchPayService, type NotchPayCustomerDetails, type NotchPayMethod, type NotchPayWebhookHeaders } from './notchpay.service.js';
 
 @Controller('payments')
 export class PaymentsController {
@@ -14,6 +14,7 @@ export class PaymentsController {
     private escrowService: EscrowService,
     private orangeMoneyService: OrangeMoneyService,
     private momoService: MomoService,
+    private notchPayService: NotchPayService,
   ) {}
 
   @Get('order/:orderId')
@@ -73,21 +74,21 @@ export class PaymentsController {
     return this.escrowService.initiateWebpayment(orderId, user.id, body.payerPhone);
   }
 
-  @Post('order/:orderId/iwomipay')
-  async initiateIwomipayPayment(
+  @Post('order/:orderId/notchpay')
+  async initiateNotchPayPayment(
     @CurrentUser() user: AuthUser,
     @Param('orderId') orderId: string,
-    @Body() body: { method?: IwomipayMethod; payerPhone?: string; cardDetails?: IwomipayCardDetails },
+    @Body() body: { method?: NotchPayMethod; payerPhone?: string; customerDetails?: NotchPayCustomerDetails },
   ) {
     if (!body.method || !['momo', 'orange_money', 'card'].includes(body.method)) {
-      throw new BadRequestException('Moyen de paiement Iwomipay invalide');
+      throw new BadRequestException('Moyen de paiement Notch Pay invalide');
     }
-    return this.escrowService.initiateIwomipayPayment(
+    return this.escrowService.initiateNotchPayPayment(
       orderId,
       user.id,
       body.method,
       body.payerPhone,
-      body.cardDetails,
+      body.customerDetails,
     );
   }
 
@@ -139,16 +140,21 @@ export class PaymentsController {
     return this.escrowService.handleOrangeCallback(body);
   }
 
-  /** Callback Iwomipay : le statut est vérifié auprès du fournisseur avant confirmation. */
+  /** Webhook Notch Pay : la signature est vérifiée puis le statut est recontrôlé auprès de l’API. */
   @Public()
-  @Post('iwomipay/callback')
-  async iwomipayCallback(@Body() body: Record<string, unknown>) {
-    return this.escrowService.handleIwomipayCallback(body);
+  @Post('notchpay/webhook')
+  async notchPayWebhook(
+    @Body() body: Record<string, unknown>,
+    @Headers() headers: NotchPayWebhookHeaders,
+    @RawBody() rawBody?: Buffer,
+  ) {
+    this.notchPayService.verifyWebhookSignature(headers, rawBody);
+    return this.escrowService.handleNotchPayWebhook(body);
   }
 
-  @Get('iwomipay/status/:orderId')
-  async getIwomipayStatus(@CurrentUser() user: AuthUser, @Param('orderId') orderId: string) {
-    return this.escrowService.checkIwomipayStatus(orderId, user.id);
+  @Get('notchpay/status/:orderId')
+  async getNotchPayStatus(@CurrentUser() user: AuthUser, @Param('orderId') orderId: string) {
+    return this.escrowService.checkNotchPayStatus(orderId, user.id);
   }
 
   /** Vérification du statut direct d'une transaction Orange Money. */
@@ -162,8 +168,8 @@ export class PaymentsController {
     if (payment.order.buyerId !== user.id && payment.order.sellerId !== user.id) {
       throw new ForbiddenException('Accès refusé');
     }
-    if (payment.iwomipayExternalId && payment.iwomipayInternalId) {
-      return this.escrowService.checkIwomipayStatus(orderId, user.id);
+    if (payment.notchpayReference) {
+      return this.escrowService.checkNotchPayStatus(orderId, user.id);
     }
     return this.orangeMoneyService.checkTransactionStatus(
       orderId,

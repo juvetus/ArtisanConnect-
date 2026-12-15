@@ -301,8 +301,8 @@ export interface Payment {
   status: PaymentStatus;
   cashConfirmedAt?: string | null;
   orangeMoneyTransactionId?: string | null;
-  iwomipayExternalId?: string | null;
-  iwomipayInternalId?: string | null;
+  notchpayReference?: string | null;
+  notchpayTransactionId?: string | null;
 }
 
 export interface Review {

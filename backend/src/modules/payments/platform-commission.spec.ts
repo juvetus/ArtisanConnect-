@@ -43,6 +43,15 @@ describe('calculateCollectedPlatformCommission', () => {
     expect(calculateCollectedPlatformCommission(10000, 'cash')).toBe(0);
   });
 
+  it('counts live Notch Pay payments as collected platform payments', () => {
+    vi.stubEnv('NOTCHPAY_MODE', 'live');
+    vi.stubEnv('NOTCHPAY_PUBLIC_KEY', 'pk_live_test');
+
+    expect(calculateCollectedPlatformCommission(10000, 'momo')).toBe(1800);
+    expect(calculateCollectedPlatformCommission(10000, 'orange_money')).toBe(1800);
+    expect(calculateCollectedPlatformCommission(10000, 'card')).toBe(1800);
+  });
+
   it('splits the platform commission with exactly one referred partner', () => {
     vi.stubEnv('ORANGE_MONEY_MODE', 'live');
     vi.stubEnv('ORANGE_MONEY_CLIENT_ID', 'client-id');
