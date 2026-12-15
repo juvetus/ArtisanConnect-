@@ -20,8 +20,8 @@ describe('ServiceOrdersService', () => {
   };
   const services = { findOne: vi.fn() };
   const quotes = {};
-  const payments = {};
-  const users = { find: vi.fn() };
+  const payments = { find: vi.fn() };
+  const users = { find: vi.fn(), findOne: vi.fn() };
   const notifications = { notify: vi.fn() };
 
   let service: ServiceOrdersService;
@@ -29,6 +29,7 @@ describe('ServiceOrdersService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     transactionManager.findOne.mockResolvedValue({ id: 'service-1', status: 'approved' });
+    users.findOne.mockResolvedValue({ id: 'partner-1', partnerCommissionRate: 0.01 });
     transactionManager.getRepository.mockReturnValue(orderRepository);
     service = new ServiceOrdersService(
       orders as never,
@@ -42,7 +43,7 @@ describe('ServiceOrdersService', () => {
       id: 'service-1',
       status: 'approved',
       title: 'Confection sur mesure',
-      artisan: { id: 'artisan-1', name: 'Awa', email: 'awa@example.cm', phone: '+237699000001' },
+      artisan: { id: 'artisan-1', name: 'Awa', email: 'awa@example.cm', phone: '+237699000001', partnerId: 'partner-1' },
     });
   });
 
@@ -84,11 +85,53 @@ describe('ServiceOrdersService', () => {
 
     await service.createOrder('client-1', requestData);
 
+    expect(orderRepository.create).toHaveBeenCalledWith(expect.objectContaining({
+      partnerId: 'partner-1',
+      partnerCommission: 0,
+      commissionRate: 0.18,
+    }));
     expect(notifications.notify).toHaveBeenCalledWith(expect.objectContaining({
       recipientId: 'artisan-1',
       relatedId: 'order-1',
       title: 'Nouvelle demande pour votre service',
     }));
+  });
+
+  it('enregistre la commission plateforme et la rétrocession du partenaire à la validation du service', async () => {
+    const originalEnv = {
+      ORANGE_MONEY_MODE: process.env.ORANGE_MONEY_MODE,
+      ORANGE_MONEY_CLIENT_ID: process.env.ORANGE_MONEY_CLIENT_ID,
+      ORANGE_MONEY_CLIENT_SECRET: process.env.ORANGE_MONEY_CLIENT_SECRET,
+      ORANGE_MONEY_MERCHANT_KEY: process.env.ORANGE_MONEY_MERCHANT_KEY,
+    };
+    process.env.ORANGE_MONEY_MODE = 'live';
+    process.env.ORANGE_MONEY_CLIENT_ID = 'client-id';
+    process.env.ORANGE_MONEY_CLIENT_SECRET = 'client-secret';
+    process.env.ORANGE_MONEY_MERCHANT_KEY = 'merchant-key';
+    const order = {
+      id: 'order-1',
+      clientId: 'client-1',
+      artisanId: 'artisan-1',
+      status: 'delivered',
+      partnerId: 'partner-1',
+      commissionRate: 0.18,
+      platformFee: 0,
+      partnerCommission: 0,
+      deliveryFeedback: null,
+    };
+    orders.findOne.mockResolvedValue(order);
+    orders.save.mockImplementation(async (value) => value);
+    payments.find.mockResolvedValue([{ amount: 100000, method: 'orange_money', status: 'paid' }]);
+
+    try {
+      const result = await service.respondToDelivery('client-1', 'order-1', true);
+      expect(result).toMatchObject({ platformFee: 18000, partnerCommission: 1000 });
+    } finally {
+      for (const [key, value] of Object.entries(originalEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 
   it('renvoie une demande complétée dans la file de validation admin', async () => {

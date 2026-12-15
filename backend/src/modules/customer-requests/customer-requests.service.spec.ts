@@ -80,6 +80,39 @@ describe('CustomerRequestsService', () => {
     );
   });
 
+  it('distributes a new request to matching artisans for the distribution agent', async () => {
+    const request = {
+      id: 'request-agent',
+      requestType: 'personal',
+      status: 'new',
+      category: 'electricite',
+      city: 'Yaoundé',
+      neighborhood: null,
+      description: 'Installer une prise électrique dans une chambre.',
+      budgetMin: null,
+      budgetMax: null,
+      requestedDate: null,
+      contactedArtisanIds: [],
+    };
+    requests.findOne.mockResolvedValue(request);
+    users.find.mockResolvedValue([{ id: 'artisan-1', role: 'artisan', isActive: true, location: 'Yaoundé' }]);
+    shops.find.mockResolvedValue([]);
+    listings.find.mockResolvedValue([{ sellerId: 'artisan-1', category: 'electricite', status: 'active', type: 'service', price: 100000 }]);
+    services.find.mockResolvedValue([]);
+    requests.save.mockImplementation(async (value) => value);
+
+    await expect(service.distributeForAgent(request.id)).resolves.toEqual({
+      success: true,
+      contactedArtisanIds: ['artisan-1'],
+      alreadyDistributed: false,
+    });
+    expect(request.contactedArtisanIds).toEqual(['artisan-1']);
+    expect(notifications.notify).toHaveBeenCalledWith(expect.objectContaining({
+      recipientId: 'artisan-1',
+      relatedId: request.id,
+    }));
+  });
+
   it('lists only real targeted requests older than 24 hours with unanswered artisans', async () => {
     const oldRequest = {
       id: 'request-old', clientId: 'client-1', status: 'contacted', isDemo: false,

@@ -1,4 +1,4 @@
-import type { AdminOverview, AdminSubscription, AnalyticsFunnel, ArtisanFormalization, AuthSession, CustomerRequestStatus, InstitutionDashboard, InstitutionalProgram, InstitutionalResource, Listing, ListingOffer, Message, NotificationsResponse, Order, Paginated, Payment, ProgramApplication, ProgramApplicationStatus, ProgramType, PublicArtisan, Report, ReportReason, ReportStatus, ReportTargetType, ResourceType, Review, Role, Service, ServiceReview, Shop, ShopType, Thread, User } from './types';
+import type { AdminOverview, AdminSubscription, AnalyticsFunnel, ArtisanFormalization, AuthSession, CustomerRequestStatus, InstitutionDashboard, InstitutionalProgram, InstitutionalResource, Listing, ListingOffer, Message, NotificationsResponse, Order, Paginated, PartnershipRequest, Payment, ProgramApplication, ProgramApplicationStatus, ProgramType, PublicArtisan, Report, ReportReason, ReportStatus, ReportTargetType, ResourceType, Review, Role, Service, ServiceReview, Shop, ShopType, Thread, User } from './types';
 import type { Opportunity, OpportunityConfig, OpportunityDashboard, OpportunityGroup, OpportunityPreferences } from './opportunities';
 import type { InstitutionArtisan, InstitutionGeography } from './types';
 
@@ -100,7 +100,7 @@ export const api = {
   publishOpportunity: (id: string, data: { title: string; organization: string; location: string; summary: string; deadline: string; trades: string[] }) => post<Opportunity>(`/opportunities/admin/notices/${id}/publish`, data),
   archiveOpportunity: (id: string) => post<Opportunity>(`/opportunities/admin/notices/${id}/archive`),
 
-  register: (data: { email?: string; phone?: string; password: string; name: string; role: Role; gender?: 'female' | 'male' | 'cooperative' | 'other'; city?: string; district?: string; neighborhood?: string }) =>
+  register: (data: { email?: string; phone?: string; password: string; name: string; role: Role; gender?: 'female' | 'male' | 'cooperative' | 'other'; city?: string; district?: string; neighborhood?: string; partnerId?: string }) =>
     post<User & { developmentOtp?: string; accountStatus?: string; verificationEmailSent?: boolean }>('/auth/register', data),
 
   login: (data: { identifier: string; password: string }) => post<AuthSession>('/auth/login', data),
@@ -228,7 +228,7 @@ export const api = {
   createOrder: (data: {
     listingId: string;
     quantity: number;
-    paymentMethod: 'cash' | 'momo' | 'orange_money';
+    paymentMethod: 'cash' | 'momo' | 'orange_money' | 'card';
     deliveryMethod: 'workshop' | 'home' | 'carrier';
     deliveryAddress?: string;
     deliveryLatitude?: number;
@@ -240,7 +240,7 @@ export const api = {
     quantity: number;
     offeredUnitPrice: number;
     message?: string;
-    paymentMethod: 'cash' | 'momo' | 'orange_money';
+    paymentMethod: 'cash' | 'momo' | 'orange_money' | 'card';
     deliveryMethod: 'workshop' | 'home' | 'carrier';
     deliveryAddress?: string;
   }) => post<ListingOffer>('/orders/offers', data),
@@ -345,9 +345,27 @@ export const api = {
   adminSetUserStatus: (id: string, isActive: boolean) =>
     patch<User>(`/admin/users/${id}/status`, { isActive }),
 
+  adminSetPartnerCommission: (id: string, rate: number | null) =>
+    patch<User>(`/admin/users/${id}/partner-commission`, { rate }),
+
+  adminSendPasswordReset: (id: string) =>
+    post<{ success: boolean; message: string }>(`/admin/users/${id}/send-password-reset`, {}),
+
   adminDeleteUser: (id: string) => delete_<void>(`/admin/users/${id}`),
 
   institutionResources: () => request<InstitutionalResource[]>('/institutions/resources'),
+
+  institutionPartners: () => request<Array<{ id: string; name: string; city: string | null; district: string | null }>>('/institutions/partners'),
+
+  createPartnershipRequest: (data: {
+    organizationName: string;
+    contactName: string;
+    email: string;
+    phone?: string;
+    city?: string;
+    district?: string;
+    message: string;
+  }) => post<{ success: boolean; message: string; requestId: string }>('/institutions/partnership-requests', data),
 
   institutionPrograms: () => request<InstitutionalProgram[]>('/institutions/programs'),
 
@@ -361,6 +379,11 @@ export const api = {
 
   institutionFormalizations: () => request<ArtisanFormalization[]>('/institutions/formalizations'),
   adminFormalizations: () => request<ArtisanFormalization[]>('/admin/formalizations'),
+
+  adminPartnershipRequests: () => request<PartnershipRequest[]>('/admin/partnership-requests'),
+
+  adminReviewPartnershipRequest: (id: string, status: 'in_review' | 'approved' | 'rejected', notes?: string) =>
+    patch<PartnershipRequest>(`/admin/partnership-requests/${id}/status`, { status, notes }),
   adminReviewFormalization: (id: string, status: ArtisanFormalization['status'], notes?: string) =>
     patch<ArtisanFormalization>(`/admin/formalizations/${id}/status`, { status, notes }),
 
@@ -455,6 +478,9 @@ export const api = {
 
   myFormalization: () => request<ArtisanFormalization | null>('/institutions/formalizations/me'),
 
+  updateMyFormalizationDocuments: (documentUrls: string[]) =>
+    patch<ArtisanFormalization>('/institutions/formalizations/me/documents', { documentUrls }),
+
   submitFormalization: (data: { businessName: string; registrationNumber?: string; taxId?: string; documentsUrl?: string }) =>
     post<ArtisanFormalization>('/institutions/formalizations', data),
 
@@ -540,9 +566,26 @@ export const api = {
 
   // --- Workflow escrow Orange Money ---
 
-  startWebpayment: (orderId: string) =>
-    post<{ transactionId: string; paymentToken: string; notifToken?: string; paymentUrl: string; status: 'PENDING' }>(
+  startWebpayment: (orderId: string, payerPhone: string) =>
+    post<{ externalId: string; internalId: string; redirectUrl?: string | null; status: 'PENDING' | 'SUCCESS'; message?: string }>(
       `/payments/order/${orderId}/webpayment`,
+      { payerPhone },
+    ),
+
+  startIwomipayPayment: (
+    orderId: string,
+    method: 'momo' | 'orange_money' | 'card',
+    payerPhone: string,
+    cardDetails?: { firstName: string; lastName: string; email: string; address: string; city: string },
+  ) =>
+    post<{ externalId: string; internalId: string; redirectUrl?: string | null; status: 'PENDING' | 'SUCCESS'; message?: string }>(
+      `/payments/order/${orderId}/iwomipay`,
+      { method, payerPhone, cardDetails },
+    ),
+
+  getIwomipayStatus: (orderId: string) =>
+    request<{ status: 'PENDING' | 'SUCCESS' | 'FAILED'; paymentStatus: Payment['status']; message?: string }>(
+      `/payments/iwomipay/status/${orderId}`,
     ),
 
   confirmAvailability: (orderId: string) =>
@@ -713,6 +756,46 @@ export const api = {
     getBusinessRequestArtisanCandidates: (id: string) => request<{ id: string; name?: string | null; location?: string | null }[]>(`/customer-requests/admin/${id}/artisan-candidates`),
     assignBusinessRequestArtisans: (id: string, artisanIds: string[]) => post<{ success: boolean; contactedArtisanIds: string[] }>(`/customer-requests/admin/${id}/assign-artisans`, { artisanIds }),
     replyToUnmatchedCustomerRequest: (id: string, message: string) => post<{ success: boolean; adminReply: string; adminRepliedAt: string }>(`/customer-requests/admin/${id}/reply`, { message }),
+    getGroupConnectors: () => request<{
+      connectors: {
+        id: string;
+        platform: 'meta' | 'whatsapp' | 'linkedin' | 'google';
+        enabled: boolean;
+        keywords: string[];
+        region: string | null;
+        lastSearchAt: string | null;
+        adapterAvailable: boolean;
+      }[];
+      proposals: {
+        id: string;
+        platform: 'meta' | 'whatsapp' | 'linkedin' | 'google';
+        externalId: string;
+        name: string;
+        url: string;
+        description: string | null;
+        region: string | null;
+        relevanceScore: number;
+        reason: string;
+        status: 'proposed' | 'approved' | 'rejected' | 'request_prepared' | 'request_sent';
+        requestMessage: string | null;
+        reviewNotes: string | null;
+        requestPreparedAt: string | null;
+        requestSentAt: string | null;
+        createdAt: string;
+      }[];
+    }>('/admin/group-connectors'),
+    configureGroupConnector: (platform: 'meta' | 'whatsapp' | 'linkedin' | 'google', data: { enabled: boolean; keywords: string[]; region?: string }) =>
+      patch(`/admin/group-connectors/${platform}/config`, data),
+    searchGroupConnector: (platform: 'meta' | 'whatsapp' | 'linkedin' | 'google') =>
+      post<{ count: number }>(`/admin/group-connectors/${platform}/search`, {}),
+    reviewGroupProposal: (id: string, decision: 'approve' | 'reject', notes?: string) =>
+      post(`/admin/group-connectors/proposals/${id}/review`, { decision, notes }),
+    prepareGroupRequest: (id: string, message: string) =>
+      post(`/admin/group-connectors/proposals/${id}/prepare-request`, { message }),
+    markGroupRequestSent: (id: string) =>
+      post(`/admin/group-connectors/proposals/${id}/mark-request-sent`, {}),
+    sendGroupRequest: (id: string) =>
+      post(`/admin/group-connectors/proposals/${id}/send-request`, {}),
     completeCustomerRequest: (id: string) => post(`/customer-requests/${id}/complete`, {}),
     getOpenCustomerRequests: (filters: { category?: string; city?: string } = {}) => request<{ id: string; category: string; city: string; neighborhood?: string | null; description: string; requestType?: 'personal' | 'business'; organizationName?: string | null; requestedQuantity?: number | null; budgetMin?: number | null; budgetMax?: number | null; requestedDate?: string | null; fileUrls?: string[] | null; status: CustomerRequestStatus; createdAt: string; deliveredAt?: string | null; paymentStatus?: 'unpaid' | 'pending' | 'paid'; paymentMethod?: 'momo' | 'cash' | null; paymentAmount?: number | null; client?: { name?: string | null; contactPreference?: 'platform' | 'whatsapp' | 'both'; contactPhone?: string | null }; matchScore?: number; targeted?: boolean; alreadyAnswered?: boolean; awarded?: boolean; awardedToMe?: boolean; myResponse?: { price?: number; days?: number; message: string; status?: 'accepted' | 'rejected'; updatedAt?: string } | null }[]>(`/customer-requests/artisan/open?category=${encodeURIComponent(filters.category ?? '')}&city=${encodeURIComponent(filters.city ?? '')}`),
     getCustomerRequestStats: () => request<{ requestsReceived: number; responsesSent: number; openRequests: number; averageResponseMinutes: number }>('/customer-requests/artisan/stats'),

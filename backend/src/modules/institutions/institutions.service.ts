@@ -1,7 +1,7 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
-import { ArtisanFormalization, InstitutionalProgram, InstitutionalResource, Listing, Order, ProgramApplication, User } from '../../entities/index.js';
+import { In, IsNull, Repository } from 'typeorm';
+import { ArtisanFormalization, InstitutionalProgram, InstitutionalResource, Listing, Order, PartnershipRequest, ProgramApplication, Service, Shop, User } from '../../entities/index.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { isDemoMode } from '../../demo-mode.js';
 import { normalizeGeography, normalizedGeographySql, validateGeography, type InstitutionGeography } from './institution-geography.js';
@@ -20,11 +20,89 @@ export class InstitutionsService {
     @InjectRepository(InstitutionalProgram) private programs: Repository<InstitutionalProgram>,
     @InjectRepository(ArtisanFormalization) private formalizations: Repository<ArtisanFormalization>,
     @InjectRepository(ProgramApplication) private applications: Repository<ProgramApplication>,
+    @InjectRepository(Shop) private shops: Repository<Shop>,
+    @InjectRepository(Service) private services: Repository<Service>,
+    @InjectRepository(PartnershipRequest) private partnershipRequests: Repository<PartnershipRequest>,
     private notificationsService: NotificationsService,
   ) {}
 
   async listResources() {
     return this.resources.find({ where: { published: true, ...(isDemoMode() ? {} : { isDemo: false }) }, relations: { institution: true }, order: { createdAt: 'DESC' } });
+  }
+
+  async listPartners(): Promise<Array<Pick<User, 'id' | 'name' | 'city' | 'district'>>> {
+    return this.users.find({
+      where: isDemoMode()
+        ? { role: 'institution', isActive: true }
+        : [
+            { role: 'institution', isActive: true, isDemo: false },
+            { role: 'institution', isActive: true, isDemo: IsNull() },
+          ],
+      select: { id: true, name: true, city: true, district: true },
+      order: { name: 'ASC' },
+    });
+  }
+
+  async createPartnershipRequest(data: {
+    organizationName: string;
+    contactName: string;
+    email: string;
+    phone?: string;
+    city?: string;
+    district?: string;
+    message: string;
+  }) {
+    const organizationName = data.organizationName?.trim();
+    const contactName = data.contactName?.trim();
+    const email = data.email?.trim().toLowerCase();
+    const message = data.message?.trim();
+    if (!organizationName || !contactName || !email || !message) {
+      throw new BadRequestException('Organisation, nom du contact, e-mail et message sont requis.');
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new BadRequestException('Adresse e-mail invalide.');
+    }
+    if (message.length < 30) {
+      throw new BadRequestException('Décrivez votre projet de partenariat en au moins 30 caractères.');
+    }
+    const request = await this.partnershipRequests.save(this.partnershipRequests.create({
+      organizationName,
+      contactName,
+      email,
+      phone: data.phone?.trim() || null,
+      city: data.city?.trim() || null,
+      district: data.district?.trim() || null,
+      message,
+      status: 'pending',
+    }));
+    await this.notificationsService.notifyAdmins({
+      title: 'Nouvelle demande de partenariat',
+      content: `${organizationName} — ${contactName} souhaite devenir partenaire ArtisanConnect.`,
+      link: '/admin',
+      relatedId: request.id,
+    }).catch(() => undefined);
+    return {
+      success: true,
+      message: 'Votre demande de partenariat a été envoyée. L’équipe ArtisanConnect vous recontactera.',
+      requestId: request.id,
+    };
+  }
+
+  async listPartnershipRequests() {
+    return this.partnershipRequests.find({
+      relations: { reviewedBy: true },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async reviewPartnershipRequest(adminId: string, id: string, status: 'in_review' | 'approved' | 'rejected', notes?: string) {
+    const request = await this.partnershipRequests.findOne({ where: { id }, relations: { reviewedBy: true } });
+    if (!request) throw new NotFoundException('Demande de partenariat introuvable');
+    request.status = status;
+    request.adminNotes = notes?.trim() || request.adminNotes;
+    request.reviewedById = adminId;
+    request.reviewedAt = new Date();
+    return this.partnershipRequests.save(request);
   }
 
   async listPrograms() {
@@ -125,6 +203,29 @@ export class InstitutionsService {
 
   async getMyFormalization(userId: string) {
     return this.formalizations.findOne({ where: { artisan: { id: userId } }, relations: { artisan: true, reviewedBy: true } });
+  }
+
+  async updateMyFormalizationDocuments(userId: string, documentUrls: unknown) {
+    if (!Array.isArray(documentUrls) || documentUrls.length > 5 ||
+      documentUrls.some((url) => typeof url !== 'string' || !url.trim())) {
+      throw new BadRequestException('Ajoutez jusqu’à 5 URL de justificatifs valides');
+    }
+    const urls = [...new Set(documentUrls.map((url) => url.trim()))];
+    let record = await this.getMyFormalization(userId);
+    if (!record) {
+      const artisan = await this.users.findOne({ where: { id: userId } });
+      if (!artisan) throw new NotFoundException('Artisan introuvable');
+      record = this.formalizations.create({
+        artisan,
+        businessName: artisan.name?.trim() || artisan.email,
+        documentsUrl: JSON.stringify(urls),
+        status: 'draft',
+        progress: 0,
+      });
+    } else {
+      record.documentsUrl = JSON.stringify(urls);
+    }
+    return this.formalizations.save(record);
   }
 
   async submitFormalization(userId: string, data: { businessName: string; registrationNumber?: string; taxId?: string; documentsUrl?: string }) {
@@ -231,17 +332,33 @@ export class InstitutionsService {
   }
 
   async listFormalizations(institutionId?: string) {
-    if (institutionId) {
-      return this.formalizations.find({
+    const records = institutionId
+      ? await this.formalizations.find({
         where: [
           { reviewedBy: { id: institutionId } },
           { status: 'submitted' },
         ],
         relations: { artisan: true, reviewedBy: true },
         order: { updatedAt: 'DESC' },
-      });
-    }
-    return this.formalizations.find({ relations: { artisan: true, reviewedBy: true }, order: { updatedAt: 'DESC' } });
+      })
+      : await this.formalizations.find({ relations: { artisan: true, reviewedBy: true }, order: { updatedAt: 'DESC' } });
+    const artisanIds = [...new Set(records.map((record) => record.artisan?.id).filter((id): id is string => Boolean(id)))];
+    if (!artisanIds.length) return records;
+    const [shops, services] = await Promise.all([
+      this.shops.find({ where: { sellerId: In(artisanIds) }, order: { createdAt: 'DESC' } }),
+      this.services.find({ where: artisanIds.map((id) => ({ artisan: { id } })), relations: { artisan: true }, order: { updatedAt: 'DESC' } }),
+    ]);
+    return records.map((record) => {
+      const artisanId = record.artisan?.id;
+      return {
+        ...record,
+        artisanProfile: {
+          ...record.artisan,
+          shops: shops.filter((shop) => shop.sellerId === artisanId),
+          services: services.filter((service) => service.artisan?.id === artisanId),
+        },
+      };
+    });
   }
 
   async reviewFormalization(institutionId: string, id: string, status: FormalizationStatus, notes?: string) {

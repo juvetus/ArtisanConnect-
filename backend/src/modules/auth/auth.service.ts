@@ -8,7 +8,7 @@ import { EmailService } from '../email/email.service.js';
 import type { User } from '../../entities/user.entity.js';
 import { isDemoMode } from '../../demo-mode.js';
 import { SmsService } from '../sms/sms.service.js';
-import { isEmail } from 'class-validator';
+import { isEmail, isUUID } from 'class-validator';
 
 @Injectable()
 export class AuthService {
@@ -56,7 +56,10 @@ export class AuthService {
     return `+237${digits.replace(/^0/, '')}`;
   }
 
-  async register(contact: { email?: string; phone?: string; city?: string; district?: string; neighborhood?: string }, password: string, name: string, role: 'artisan' | 'client' | 'institution' = 'client', gender?: 'female' | 'male' | 'cooperative' | 'other') {
+  async register(contact: { email?: string; phone?: string; city?: string; district?: string; neighborhood?: string; partnerId?: string }, password: string, name: string, role: 'artisan' | 'client' | 'institution' = 'client', gender?: 'female' | 'male' | 'cooperative' | 'other') {
+    if (role === 'institution') {
+      throw new BadRequestException('La création de partenaires est réservée à l’administration.');
+    }
     const rawEmail = typeof contact.email === 'string' ? contact.email.trim() : '';
     if (rawEmail && (rawEmail.length > 254 || !isEmail(rawEmail, { require_tld: true, allow_ip_domain: false }))) {
       throw new BadRequestException('Adresse email invalide. Vérifiez son format.');
@@ -69,12 +72,39 @@ export class AuthService {
       throw new ConflictException(email ? 'Email already registered' : 'Phone already registered');
     }
 
-    const storedEmail = email ?? `${phone!.replace('+', '')}@phone.artisanconnect.local`;
-    const user = await this.usersService.create(storedEmail, password, name, role, gender, { city: contact.city, district: contact.district, neighborhood: contact.neighborhood });
-    await this.usersService.update(user.id, { isDemo: isDemoMode() });
-    if (role === 'institution') {
-      await this.usersService.update(user.id, { isActive: false });
+    let partnerId: string | undefined;
+    if (role === 'artisan') {
+      const selectedPartnerId = contact.partnerId?.trim();
+      if (selectedPartnerId) {
+        if (!isUUID(selectedPartnerId)) {
+          throw new BadRequestException('Le partenaire sélectionné est invalide.');
+        }
+        const partner = await this.usersService.findById(selectedPartnerId);
+        if (!partner || partner.role !== 'institution' || !partner.isActive) {
+          throw new BadRequestException('Le partenaire sélectionné est introuvable ou n’est pas encore validé.');
+        }
+        partnerId = selectedPartnerId;
+      } else {
+        const defaultPartnerName = this.config.get<string>('DEFAULT_PARTNER_NAME', 'Tekou Digital');
+        const partner = await this.usersService.findActiveInstitutionByName(defaultPartnerName);
+        if (!partner) {
+          throw new BadRequestException(`Le partenaire par défaut ${defaultPartnerName} est introuvable. Contactez l’administration.`);
+        }
+        partnerId = partner.id;
+      }
     }
+
+    const storedEmail = email ?? `${phone!.replace('+', '')}@phone.artisanconnect.local`;
+    const user = await this.usersService.create(
+      storedEmail,
+      password,
+      name,
+      role,
+      gender,
+      { city: contact.city, district: contact.district, neighborhood: contact.neighborhood },
+      partnerId,
+    );
+    await this.usersService.update(user.id, { isDemo: isDemoMode() });
     if (phone) await this.usersService.update(user.id, { phone, whatsappPhone: phone });
 
     let verificationEmailSent = false;
@@ -99,8 +129,7 @@ export class AuthService {
       verifiedEmail: false,
       verifiedPhone: false,
       ...(email ? { verificationEmailSent } : {}),
-      isActive: role !== 'institution',
-      ...(role === 'institution' ? { accountStatus: 'pending_review' as const } : {}),
+      isActive: true,
       ...(developmentOtp ? { developmentOtp } : {}),
     };
   }
@@ -255,11 +284,39 @@ export class AuthService {
     };
   }
 
+  async sendPasswordResetForUser(userId: string) {
+      const user = await this.usersService.findById(userId);
+      if (!user || !user.isActive) {
+        throw new BadRequestException('Utilisateur introuvable ou désactivé.');
+      }
+      if (!user.email || user.email.endsWith('@phone.artisanconnect.local')) {
+        throw new BadRequestException('Cette relance nécessite une adresse e-mail enregistrée.');
+      }
+      const token = randomBytes(32).toString('hex');
+      const expires = new Date(Date.now() + 60 * 60 * 1000);
+      await this.usersService.setPasswordResetToken(user.id, token, expires);
+      const resetUrl = `${this.getFrontendUrl()}/reset-password?token=${token}`;
+      try {
+        const sent = await this.emailService.sendPasswordResetEmail({
+          to: user.email,
+          userName: user.name || 'Utilisateur ArtisanConnect',
+          resetUrl,
+        });
+        if (!sent) throw new Error('Email provider did not send the reset link');
+      } catch (error) {
+        this.logger.error(`Erreur lors de l'envoi du lien de mot de passe à ${user.email} : ${(error as Error).message}`);
+        throw new ServiceUnavailableException('L’envoi du lien de réinitialisation a échoué.');
+      }
+      return {
+        success: true,
+        message: 'Un lien authentifié de changement de mot de passe a été envoyé.',
+      };
+  }
+
   async forgotPassword(email: string) {
     if (!email) {
       throw new BadRequestException('L’adresse email est requise.');
     }
-
     const user = await this.usersService.findByEmail(email.toLowerCase().trim());
     if (user && user.isActive) {
       const token = randomBytes(32).toString('hex');

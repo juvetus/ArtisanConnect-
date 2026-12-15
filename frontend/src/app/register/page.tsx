@@ -1,12 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
-import type { Role } from '@/lib/types';
 import { PHONE_COUNTRIES } from '@/lib/countries';
 import { GeographyFields, type GeographyValue } from '@/components/GeographyFields';
 import { PHONE_AUTH_ENABLED } from '@/lib/pilot-capabilities';
@@ -24,8 +23,8 @@ function RegisterFlow() {
   const { t, language } = useLanguage();
   const searchParams = useSearchParams();
   const roleParam = searchParams.get('role');
-  const selectedRole: Role | null = roleParam === 'client' || roleParam === 'artisan' || roleParam === 'institution' ? roleParam : null;
-  const role = selectedRole ?? 'client';
+  const selectedRole: 'client' | 'artisan' | null = roleParam === 'client' || roleParam === 'artisan' ? roleParam : null;
+  const role: 'client' | 'artisan' = selectedRole ?? 'client';
   const nextParam = searchParams.get('next');
   const returnTo = nextParam?.startsWith('/') && !nextParam.startsWith('//') ? nextParam : null;
   const loginHref = returnTo ? `/login?next=${encodeURIComponent(returnTo)}` : '/login';
@@ -48,17 +47,39 @@ function RegisterFlow() {
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [geography, setGeography] = useState<GeographyValue>({ city: '', district: '', neighborhood: '' });
+  const [partners, setPartners] = useState<Array<{ id: string; name: string; city: string | null; district: string | null }>>([]);
+  const [partnerId, setPartnerId] = useState('');
+  const [partnerError, setPartnerError] = useState('');
+  const [partnersLoading, setPartnersLoading] = useState(role === 'artisan');
+
+  useEffect(() => {
+    if (role !== 'artisan') return;
+    let active = true;
+    api.institutionPartners()
+      .then((items) => {
+        if (!active) return;
+        setPartners(items);
+        const tekou = items.find((partner) => partner.name.trim().toLowerCase() === 'tekou digital');
+        setPartnerId(tekou?.id ?? '');
+        setPartnerError(tekou ? '' : 'Tekou Digital doit être ajouté par l’administration avant l’inscription.');
+      })
+      .catch((err) => {
+        if (active) setPartnerError(err instanceof ApiError ? err.message : 'Impossible de charger les partenaires.');
+      })
+      .finally(() => {
+        if (active) setPartnersLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [role]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setPending(true);
     try {
-      const result = await register({ name, email: contactType === 'email' ? email : undefined, phone: contactType === 'phone' ? `${phoneCountry}${phone}` : undefined, password, role, gender, ...(role === 'artisan' ? geography : {}) });
-      if (role === 'institution') {
-        setError('Votre demande institutionnelle a été reçue. Elle sera vérifiée par notre équipe avant activation. Vous recevrez une confirmation par e-mail.');
-        return;
-      }
+      const result = await register({ name, email: contactType === 'email' ? email : undefined, phone: contactType === 'phone' ? `${phoneCountry}${phone}` : undefined, password, role, gender, ...(role === 'artisan' ? { ...geography, partnerId } : {}) });
       if (contactType === 'phone') {
         setPhoneAccountCreated(true);
         setPhoneOtpExpected(result.developmentOtp ?? null);
@@ -115,11 +136,10 @@ function RegisterFlow() {
           <h1 className="mt-1 text-3xl font-semibold text-stone-900">{t('register_choose_path')}</h1>
           <p className="mt-2 text-stone-600">{t('register_choose_path_desc')}</p>
         </header>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2">
           {([
             ['client', t('register_client_path'), t('register_client_path_desc')],
             ['artisan', t('register_artisan_path'), t('register_artisan_path_desc')],
-            ['institution', t('register_institution_path'), t('register_institution_path_desc')],
           ] as const).map(([value, title, description]) => (
             <Link key={value} href={`/register?role=${value}${returnTo ? `&next=${encodeURIComponent(returnTo)}` : ''}`} className="flex min-h-40 flex-col rounded-lg border border-stone-200 bg-white p-5 transition hover:border-amber-600 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
               <span className="font-semibold text-stone-900">{title}</span>
@@ -135,13 +155,13 @@ function RegisterFlow() {
     );
   }
 
-  const roleTitle = role === 'client' ? t('register_client_path') : role === 'artisan' ? t('register_artisan_path') : t('register_institution_path');
+  const roleTitle = role === 'client' ? t('register_client_path') : t('register_artisan_path');
 
   return (
     <div className="mx-auto max-w-md">
       <Link href={`/register${returnTo ? `?next=${encodeURIComponent(returnTo)}` : ''}`} className="text-sm font-medium text-amber-800 hover:underline">← {t('register_change_path')}</Link>
       <h1 className="mt-3 text-2xl font-semibold">{roleTitle}</h1>
-      <p className="mt-1 text-sm text-stone-600">{role === 'client' ? t('register_client_path_desc') : role === 'artisan' ? t('register_artisan_path_desc') : t('register_institution_path_desc')}</p>
+      <p className="mt-1 text-sm text-stone-600">{role === 'client' ? t('register_client_path_desc') : t('register_artisan_path_desc')}</p>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4 rounded-lg border border-stone-200 bg-white p-6">
         <p className="text-xs text-stone-600"><span className="text-red-700" aria-hidden="true">*</span> {t('form_required')}</p>
@@ -188,6 +208,34 @@ function RegisterFlow() {
                 </button>
               ))}
             </div>
+          </div>
+        )}
+
+        {role === 'artisan' && (
+          <div>
+            <label htmlFor="partnerId" className="block text-sm font-medium">
+              Partenaire de rattachement <span className="text-red-700" aria-hidden="true">*</span>
+            </label>
+            <select
+              id="partnerId"
+              value={partnerId}
+              onChange={(event) => setPartnerId(event.target.value)}
+              disabled={partnersLoading || partners.length === 0 || phoneAccountCreated || emailAccountCreated || pending}
+              className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 outline-none focus:border-amber-600 disabled:bg-stone-100"
+            >
+              <option value="">
+                {partnersLoading ? 'Chargement des partenaires…' : 'Tekou Digital (par défaut)'}
+              </option>
+              {partners.map((partner) => (
+                <option key={partner.id} value={partner.id}>
+                  {partner.name}{partner.city ? ` — ${partner.city}` : ''}{partner.district ? `, ${partner.district}` : ''}
+                </option>
+              ))}
+            </select>
+            {partnerError ? <p role="alert" className="mt-1 text-sm text-red-600">{partnerError}</p> : null}
+            {!partnersLoading && !partnerError && partners.length === 0
+              ? <p className="mt-1 text-sm text-stone-600">Aucun partenaire validé n’est encore disponible pour le rattachement.</p>
+              : null}
           </div>
         )}
 
@@ -241,7 +289,7 @@ function RegisterFlow() {
 
         {phoneVerified ? <div role="status" className="space-y-3 rounded-md border border-green-200 bg-green-50 p-4"><p className="text-sm font-medium text-green-800">{t('register_phone_success', { phone: `${phoneCountry}${phone}` })}</p><Link href={loginHref} className="block w-full rounded-md bg-green-700 py-2 text-center font-medium text-white">{t('register_login_link')}</Link></div> : phoneAccountCreated ? <div className="space-y-3 rounded-md bg-amber-50 p-4"><p role="status" className="text-sm font-medium text-stone-800">{t('register_phone_created')}</p>{phoneOtpExpected ? <p className="text-sm text-stone-700">{t('register_phone_test_code')} <strong>{phoneOtpExpected}</strong></p> : null}<input value={phoneOtp} onChange={(e) => setPhoneOtp(e.target.value)} placeholder={t('register_phone_code_placeholder')} inputMode="numeric" className="w-full rounded-md border border-stone-300 px-3 py-2" /><button type="button" onClick={() => void verifyPhone()} className="w-full rounded-md bg-green-700 py-2 font-medium text-white">{t('register_phone_verify')}</button></div> : emailAccountCreated ? <div role="status" className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-4"><p className="text-sm font-medium text-stone-800">{verificationEmailSent ? t('register_email_created') : t('register_email_send_failed')}</p>{emailResendMessage ? <p className="text-sm text-stone-700">{emailResendMessage}</p> : null}<button type="button" onClick={() => void resendEmailVerification()} disabled={emailResending} className="w-full rounded-md bg-amber-700 py-2 font-medium text-white disabled:opacity-60">{emailResending ? t('action_loading') : t('register_email_resend')}</button><Link href={loginHref} className="block text-center text-sm font-medium text-amber-800 underline">{t('register_login_link')}</Link></div> : <button
           type="submit"
-          disabled={pending}
+          disabled={pending || (role === 'artisan' && (partnersLoading || Boolean(partnerError)))}
           className="min-h-12 w-full rounded-md bg-amber-700 py-2 font-medium text-white hover:bg-amber-800 disabled:opacity-60"
         >
           {pending ? t('action_loading') : t('register_submit')}

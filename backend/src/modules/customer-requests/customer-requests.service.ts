@@ -219,6 +219,53 @@ export class CustomerRequestsService {
     return { success: true, contactedArtisanIds: request.contactedArtisanIds };
   }
 
+  async distributeForAgent(requestId: string, artisanIds?: string[]) {
+    const request = await this.requests.findOne({ where: { id: requestId } });
+    if (!request) throw new NotFoundException('Demande introuvable');
+    if (request.status !== 'new') throw new BadRequestException('Cette demande n’est plus en attente de distribution');
+
+    const existingIds = request.contactedArtisanIds ?? [];
+    if (!artisanIds?.length && existingIds.length) {
+      return { success: true, contactedArtisanIds: existingIds, alreadyDistributed: true };
+    }
+
+    const candidates = await this.selectArtisansForRequest(request);
+    const selectedIds = artisanIds?.length
+      ? [...new Set(artisanIds.filter((id) => typeof id === 'string' && id.trim()))]
+      : candidates.map((artisan) => artisan.id);
+    if (!selectedIds.length || selectedIds.length > MAX_TARGETED_ARTISANS) {
+      throw new BadRequestException(`Sélectionnez entre 1 et ${MAX_TARGETED_ARTISANS} artisans`);
+    }
+
+    const candidateIds = new Set(candidates.map((candidate) => candidate.id));
+    if (selectedIds.some((id) => !candidateIds.has(id))) {
+      throw new BadRequestException('La sélection contient un artisan qui ne correspond pas aux critères');
+    }
+
+    const selected = candidates.filter((artisan) => selectedIds.includes(artisan.id));
+    request.contactedArtisanIds = selected.map((artisan) => artisan.id);
+    if (request.requestType === 'business') request.status = 'contacted';
+    await this.requests.save(request);
+
+    const summary = `${request.category} à ${request.neighborhood ? `${request.neighborhood}, ` : ''}${request.city} : ${request.description.slice(0, 140)}`;
+    await Promise.all(selected.map(async (artisan) => {
+      try {
+        await this.notifications.notify({
+          recipientId: artisan.id,
+          type: 'new_order',
+          title: 'Nouvelle demande client pour vous',
+          content: summary,
+          link: '/artisan/customer-requests',
+          relatedId: request.id,
+        });
+      } catch {
+        // Une notification ne doit pas annuler la distribution.
+      }
+    }));
+
+    return { success: true, contactedArtisanIds: request.contactedArtisanIds, alreadyDistributed: false };
+  }
+
   /**
    * Sélectionne les 5 artisans les plus pertinents (métier, ville, quartier, vérification).
    * Sans correspondance, la demande reste visible dans les opportunités plutôt que d'être

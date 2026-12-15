@@ -6,6 +6,7 @@ import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { PdfService } from '../reports/pdf.service.js';
 import type { Response } from 'express';
 import { InstitutionsService } from '../institutions/institutions.service.js';
+import { AuthService } from '../auth/auth.service.js';
 
 @Controller('admin')
 @UseGuards(AdminPanelGuard)
@@ -15,6 +16,7 @@ export class AdminController {
     private readonly emailService: EmailService,
     private readonly pdfService: PdfService,
     private readonly institutionsService: InstitutionsService,
+    private readonly authService: AuthService,
   ) {}
 
   private assertAdmin(user: AuthUser) {
@@ -34,6 +36,22 @@ export class AdminController {
   listFormalizations(@CurrentUser() user: AuthUser) {
     this.assertEditor(user);
     return this.institutionsService.listFormalizations();
+  }
+
+  @Get('partnership-requests')
+  listPartnershipRequests(@CurrentUser() user: AuthUser) {
+    this.assertEditor(user);
+    return this.institutionsService.listPartnershipRequests();
+  }
+
+  @Patch('partnership-requests/:id/status')
+  reviewPartnershipRequest(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { status: 'in_review' | 'approved' | 'rejected'; notes?: string },
+  ) {
+    this.assertEditor(user);
+    return this.institutionsService.reviewPartnershipRequest(user.id, id, body.status, body.notes);
   }
 
   @Patch('formalizations/:id/status')
@@ -139,6 +157,18 @@ export class AdminController {
   updateUserStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { isActive: boolean }) {
     this.assertAdmin(user);
     return this.adminService.setUserActive(id, body.isActive);
+  }
+
+  @Patch('users/:id/partner-commission')
+  updatePartnerCommission(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body('rate') rate: number | null) {
+    this.assertAdmin(user);
+    return this.adminService.setPartnerCommissionRate(id, rate);
+  }
+
+  @Post('users/:id/send-password-reset')
+  sendPasswordReset(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    this.assertAdmin(user);
+    return this.authService.sendPasswordResetForUser(id);
   }
 
   @Delete('users/:id')

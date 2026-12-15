@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { useLanguage } from '@/lib/language-context';
-import { LEGAL_DOCUMENTS, LEGAL_DRAFT_NOTICE, type LegalDocumentId } from '@/lib/legal-content';
+import { LEGAL_DOCUMENTS, type LegalDocumentId } from '@/lib/legal-content';
 
 const LEGAL_LINKS: { id: LegalDocumentId; href: string; label: Record<'fr' | 'en', string> }[] = [
   { id: 'legal-notice', href: '/mentions-legales', label: { fr: 'Mentions légales', en: 'Legal notice' } },
   { id: 'privacy', href: '/confidentialite', label: { fr: 'Confidentialité', en: 'Privacy' } },
   { id: 'terms', href: '/conditions', label: { fr: 'Conditions', en: 'Terms' } },
+  { id: 'refund', href: '/remboursement', label: { fr: 'Remboursement', en: 'Refunds' } },
 ];
 
 export function LegalDocumentPage({ documentId }: { documentId: LegalDocumentId }) {
@@ -21,9 +22,6 @@ export function LegalDocumentPage({ documentId }: { documentId: LegalDocumentId 
         <p className="text-sm font-medium uppercase tracking-wide text-amber-800">ArtisanConnect</p>
         <h1 className="text-3xl font-semibold text-stone-950">{document.title}</h1>
         <p className="leading-7 text-stone-600">{document.intro}</p>
-        <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950">
-          {LEGAL_DRAFT_NOTICE[language]}
-        </p>
         <nav aria-label={english ? 'Legal documents' : 'Documents légaux'} className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
           {LEGAL_LINKS.map((item) => (
             <Link key={item.id} href={item.href} aria-current={item.id === documentId ? 'page' : undefined} className={item.id === documentId ? 'font-semibold text-stone-950 underline underline-offset-4' : 'text-amber-800 underline underline-offset-4 hover:text-amber-950'}>

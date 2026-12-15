@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
 import type { Service, Shop, User } from '@/lib/types';
 import { GeographyFields } from '@/components/GeographyFields';
+import { parseFormalizationDocumentUrls } from '@/lib/formalization';
 
 const FORMALIZATION_QUESTIONS = [
   { field: 'hasRccm', fr: 'Disposez-vous d’un RCCM ?', en: 'Do you have an RCCM registration?' },
@@ -45,6 +46,7 @@ function ShopPaymentForm({ shop, language }: { shop: Shop; language: 'fr' | 'en'
     } finally {
       setSaving(false);
     }
+
   };
 
   return (
@@ -201,9 +203,10 @@ function ProfileForm({ user }: { user: User }) {
   const [formalizationNotice, setFormalizationNotice] = useState('');
   const [formalizationError, setFormalizationError] = useState('');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
-  const { data: formalizationRecord } = useSWR(user.role === 'artisan' ? ['my-formalization', user.id] : null, api.myFormalization);
+  const { data: formalizationRecord, mutate: mutateFormalization } = useSWR(user.role === 'artisan' ? ['my-formalization', user.id] : null, api.myFormalization);
   const { data: shops, isLoading: shopsLoading } = useSWR<Shop[]>(user.role === 'artisan' ? ['profile-shops', user.id] : null, api.myShops);
   const { data: services } = useSWR<Service[]>(user.role === 'artisan' ? ['profile-services', user.id] : null, () => api.getMyServices());
+
 
   const suggestBio = async () => {
     setSuggestingBio(true);
@@ -298,6 +301,7 @@ function ProfileForm({ user }: { user: User }) {
     }
   };
 
+
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <header>
@@ -377,6 +381,7 @@ function ProfileForm({ user }: { user: User }) {
               </select>
             </label>
           ))}
+          <FormalizationDocuments key={formalizationRecord?.documentsUrl ?? 'empty'} initialUrls={formalizationRecord?.documentsUrl} language={language} onUpdated={mutateFormalization} />
           {formalizationNotice ? <p className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">{formalizationNotice}</p> : null}
           {formalizationError ? <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{formalizationError}</p> : null}
           <button type="submit" disabled={savingFormalization} className="rounded-md bg-amber-700 px-4 py-2 text-sm font-medium text-white hover:bg-amber-800 disabled:opacity-60">
@@ -396,6 +401,85 @@ function ProfileForm({ user }: { user: User }) {
           {shops?.map((shop) => <ShopPaymentForm key={shop.id} shop={shop} language={language} />)}
         </section>
       ) : null}
+    </div>
+  );
+}
+
+function FormalizationDocuments({ initialUrls, language, onUpdated }: {
+  initialUrls?: string | null;
+  language: 'fr' | 'en';
+  onUpdated: () => Promise<unknown>;
+}) {
+  const english = language === 'en';
+  const [documentUrls, setDocumentUrls] = useState(() => parseFormalizationDocumentUrls(initialUrls));
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+
+  const save = async (urls: string[]) => {
+    setUploading('saving');
+    setNotice('');
+    setError('');
+    try {
+      await api.updateMyFormalizationDocuments(urls);
+      setDocumentUrls(urls);
+      await onUpdated();
+      setNotice(english ? 'Formalization documents updated.' : 'Pièces de formalisation mises à jour.');
+    } catch (saveError) {
+      setError(saveError instanceof ApiError ? saveError.message : (english ? 'Could not update formalization documents.' : 'Impossible de mettre à jour les pièces de formalisation.'));
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  const upload = async (file: File, replaceIndex?: number) => {
+    setUploading(replaceIndex === undefined ? 'add' : `replace-${replaceIndex}`);
+    setNotice('');
+    setError('');
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error(english ? 'The file exceeds the 10 MB limit.' : 'Le fichier dépasse la limite de 10 Mo.');
+      const result = await api.uploadFormalizationDocuments([file]);
+      const uploadedUrl = result.documentUrls[0];
+      if (!uploadedUrl) throw new Error(english ? 'The document upload returned no URL.' : 'Le téléversement n’a retourné aucune URL.');
+      const next = replaceIndex === undefined
+        ? [...documentUrls, uploadedUrl]
+        : documentUrls.map((url, index) => index === replaceIndex ? uploadedUrl : url);
+      await save(next);
+    } catch (uploadError) {
+      setError(uploadError instanceof ApiError || uploadError instanceof Error
+        ? uploadError.message
+        : (english ? 'Could not upload this document.' : 'Impossible de téléverser cette pièce.'));
+      setUploading(null);
+    }
+  };
+
+  return (
+    <div className="space-y-3 border-t border-stone-200 pt-4">
+      <div>
+        <h3 className="text-sm font-semibold text-stone-900">{english ? 'Formalization documents (optional)' : 'Pièces de formalisation (facultatives)'}</h3>
+        <p className="mt-1 text-xs text-stone-500">{english ? 'These documents are shared with the formalization workflow. You can add or replace them here.' : 'Ces pièces sont utilisées par le parcours de formalisation. Vous pouvez les ajouter ou les remplacer ici.'}</p>
+      </div>
+      {documentUrls.map((url, index) => (
+        <div key={url} className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-stone-50 px-3 py-3">
+          <a href={url} target="_blank" rel="noreferrer" className="truncate text-sm text-amber-800 underline">{english ? 'Document' : 'Pièce'} {index + 1}</a>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="cursor-pointer rounded-md border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700">
+              {uploading === `replace-${index}` ? (english ? 'Replacing…' : 'Modification…') : (english ? 'Replace' : 'Modifier')}
+              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={uploading !== null} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file, index); event.target.value = ''; }} className="sr-only" />
+            </label>
+            <button type="button" disabled={uploading !== null} onClick={() => void save(documentUrls.filter((_, itemIndex) => itemIndex !== index))} className="text-xs text-red-700 disabled:opacity-50">{english ? 'Remove' : 'Supprimer'}</button>
+          </div>
+        </div>
+      ))}
+      {!documentUrls.length ? <p className="text-xs text-stone-500">{english ? 'No formalization document has been added.' : 'Aucune pièce de formalisation ajoutée.'}</p> : null}
+      {documentUrls.length < 5 ? (
+        <label className="inline-block cursor-pointer rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+          {uploading === 'add' ? (english ? 'Adding…' : 'Ajout…') : (english ? 'Add a document' : 'Ajouter une pièce')}
+          <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={uploading !== null} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); event.target.value = ''; }} className="sr-only" />
+        </label>
+      ) : null}
+      {notice ? <p className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">{notice}</p> : null}
+      {error ? <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
     </div>
   );
 }

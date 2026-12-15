@@ -194,6 +194,8 @@ export interface User {
   city?: string | null;
   district?: string | null;
   neighborhood?: string | null;
+  partnerId?: string | null;
+  partnerCommissionRate?: number | null;
   id: string;
   email: string;
   name: string;
@@ -210,7 +212,10 @@ export interface User {
   whatsappPhone?: string;
   avatarUrl?: string | null;
   verifiedEmail?: boolean;
+  verifiedPhone?: boolean;
   isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Listing {
@@ -230,7 +235,7 @@ export interface Listing {
   status: 'active' | 'inactive';
   isDemo?: boolean;
   stock: number;
-  acceptedPaymentMethods?: ('cash' | 'momo' | 'orange_money')[] | null;
+  acceptedPaymentMethods?: ('cash' | 'momo' | 'orange_money' | 'card')[] | null;
   deliveryMethods?: ('workshop' | 'home' | 'carrier')[] | null;
   sponsoredUntil?: string | null;
   createdAt: string;
@@ -281,7 +286,7 @@ export interface ListingOffer {
   status: 'pending' | 'accepted' | 'rejected';
   lastProposedBy: 'buyer' | 'seller';
   negotiationHistory: { proposedBy: 'buyer' | 'seller'; unitPrice: string | number; message: string | null; createdAt: string }[];
-  paymentMethod: 'cash' | 'momo' | 'orange_money';
+  paymentMethod: 'cash' | 'momo' | 'orange_money' | 'card';
   deliveryMethod: DeliveryMethod;
   deliveryAddress?: string | null;
   orderId?: string | null;
@@ -292,10 +297,12 @@ export interface Payment {
   id: string;
   orderId: string;
   amount: string;
-  method: 'cash' | 'momo' | 'orange_money' | 'stripe';
+  method: 'cash' | 'momo' | 'orange_money' | 'card' | 'stripe';
   status: PaymentStatus;
   cashConfirmedAt?: string | null;
   orangeMoneyTransactionId?: string | null;
+  iwomipayExternalId?: string | null;
+  iwomipayInternalId?: string | null;
 }
 
 export interface Review {
@@ -451,6 +458,10 @@ export interface ProgramApplication {
 export interface ArtisanFormalization {
   id: string;
   artisan: User;
+  artisanProfile?: User & {
+    shops?: Shop[];
+    services?: Service[];
+  };
   businessName: string;
   registrationNumber?: string | null;
   taxId?: string | null;
@@ -458,6 +469,22 @@ export interface ArtisanFormalization {
   status: FormalizationStatus;
   progress: number;
   institutionNotes?: string | null;
+  updatedAt: string;
+}
+
+export interface PartnershipRequest {
+  id: string;
+  organizationName: string;
+  contactName: string;
+  email: string;
+  phone?: string | null;
+  city?: string | null;
+  district?: string | null;
+  message: string;
+  status: 'pending' | 'in_review' | 'approved' | 'rejected';
+  adminNotes?: string | null;
+  reviewedAt?: string | null;
+  createdAt: string;
   updatedAt: string;
 }
 

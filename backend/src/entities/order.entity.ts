@@ -27,6 +27,15 @@ export class Order {
   @Column('decimal', { precision: 12, scale: 0 })
   platformFee: number;
 
+  @Column({ type: 'uuid', nullable: true })
+  partnerId: string | null;
+
+  @Column('decimal', { precision: 12, scale: 0, default: 0 })
+  partnerCommission: number;
+
+  @Column('decimal', { precision: 5, scale: 4, nullable: true })
+  commissionRate: number | null;
+
   @Column('enum', { enum: ['pending', 'confirmed', 'completed', 'cancelled'], default: 'pending' })
   status: 'pending' | 'confirmed' | 'completed' | 'cancelled';
 

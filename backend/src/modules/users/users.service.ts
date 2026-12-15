@@ -45,6 +45,12 @@ export class UsersService {
     return this.usersRepository.findOne({ where: { id } });
   }
 
+  async findActiveInstitutionByName(name: string): Promise<User | null> {
+    return this.usersRepository.findOne({
+      where: { name, role: 'institution', isActive: true },
+    });
+  }
+
   async findByIdWithPassword(id: string): Promise<User | null> {
     return this.usersRepository.findOne({
       where: { id },
@@ -115,7 +121,7 @@ export class UsersService {
     });
   }
 
-  async create(email: string, password: string, name: string, role: 'artisan' | 'client' | 'institution' | 'admin' | 'editor' | 'viewer' = 'client', gender?: 'female' | 'male' | 'cooperative' | 'other', geography: Geography = {}): Promise<User> {
+  async create(email: string, password: string, name: string, role: 'artisan' | 'client' | 'institution' | 'admin' | 'editor' | 'viewer' = 'client', gender?: 'female' | 'male' | 'cooperative' | 'other', geography: Geography = {}, partnerId?: string): Promise<User> {
     const validatedGeography = validateProfileGeography(geography);
     const hashedPassword = await bcrypt.hash(password, 10);
     const user = this.usersRepository.create({
@@ -124,6 +130,7 @@ export class UsersService {
       name,
       role,
       gender: gender ?? null,
+      partnerId: partnerId ?? null,
       ...validatedGeography,
     });
     return this.usersRepository.save(user);

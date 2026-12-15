@@ -14,7 +14,8 @@ import { Pagination } from '@/components/Pagination';
 import { ModerationAdmin } from '@/components/ModerationAdmin';
 import { AnalyticsFunnel } from '@/components/AnalyticsFunnel';
 import { AiTextSuggestion } from '@/components/AiTextSuggestion';
-import type { AdminStats, AdminSubscription, ArtisanFormalization, Listing, Order, Role, Shop, User } from '@/lib/types';
+import { parseFormalizationDocumentUrls } from '@/lib/formalization';
+import type { AdminStats, AdminSubscription, ArtisanFormalization, Listing, Order, PartnershipRequest, Role, Service, Shop, User } from '@/lib/types';
 
 interface ServiceDashboardStats {
   stats: {
@@ -63,7 +64,7 @@ export default function AdminPage() {
   const { language } = useLanguage();
   const english = language === 'en';
   const router = useRouter();
-  const [view, setView] = useState<'overview' | 'users' | 'listings' | 'shops' | 'formalizations' | 'orders' | 'subscriptions' | 'moderation' | 'analytics'>('overview');
+  const [view, setView] = useState<'overview' | 'users' | 'listings' | 'shops' | 'formalizations' | 'partnerships' | 'orders' | 'subscriptions' | 'moderation' | 'analytics'>('overview');
   const [actionError, setActionError] = useState('');
   const [usersPage, setUsersPage] = useState(0);
   const [listingsPage, setListingsPage] = useState(0);
@@ -88,18 +89,19 @@ export default function AdminPage() {
   const { data, isLoading, mutate } = useSWR(
     user && ['admin', 'editor', 'viewer'].includes(user.role) ? ['admin-console', user.id] : null,
     async () => {
-      const [overview, users, listings, shops, formalizations, adminOrders, adminSubscriptions, adminPromotionCodes, serviceDashboard] = await Promise.all([
+      const [overview, users, listings, shops, formalizations, partnershipRequests, adminOrders, adminSubscriptions, adminPromotionCodes, serviceDashboard] = await Promise.all([
         api.adminOverview(),
         user?.role === 'admin' ? api.adminUsers() : Promise.resolve([] as User[]),
         api.adminListings(),
         api.adminShops(),
         user?.role !== 'viewer' ? api.adminFormalizations() : Promise.resolve([] as ArtisanFormalization[]),
+        user?.role !== 'viewer' ? api.adminPartnershipRequests() : Promise.resolve([] as PartnershipRequest[]),
         api.adminOrders(),
         api.adminSubscriptions(),
         user?.role === 'admin' ? api.adminPromotionCodes() : Promise.resolve([]),
         api.getServiceDashboardStats(),
       ]);
-      return { overview, users, listings, shops, formalizations, adminOrders, adminSubscriptions, adminPromotionCodes, serviceDashboard: serviceDashboard as ServiceDashboardStats };
+      return { overview, users, listings, shops, formalizations, partnershipRequests, adminOrders, adminSubscriptions, adminPromotionCodes, serviceDashboard: serviceDashboard as ServiceDashboardStats };
     },
   );
 
@@ -202,6 +204,7 @@ export default function AdminPage() {
             ['overview', english ? 'Summary' : 'Synthèse'],
             ...(user.role !== 'viewer' ? [['shops', english ? 'Shops' : 'Boutiques']] : []),
             ...(user.role !== 'viewer' ? [['formalizations', english ? 'Formalization' : 'Formalisations']] : []),
+            ...(user.role !== 'viewer' ? [['partnerships', english ? 'Partnership requests' : 'Demandes de partenariat']] : []),
             ...(user.role === 'admin' ? [['service-validation', english ? 'Validate services' : 'Valider services']] : []),
             ...(user.role === 'admin' ? [['users', english ? 'Users' : 'Utilisateurs']] : []),
             ...(user.role !== 'viewer' ? [['listings', english ? 'Listings' : 'Annonces']] : []),
@@ -340,22 +343,56 @@ export default function AdminPage() {
           {!data.formalizations.length ? <p className="rounded-md bg-stone-50 p-4 text-sm text-stone-600">{english ? 'No formalization file received yet.' : 'Aucun dossier reçu pour le moment.'}</p> : (
             <div className="space-y-4">
               {data.formalizations.map((record) => {
-                let documentUrls: string[] = [];
-                try {
-                  const parsed = record.documentsUrl ? JSON.parse(record.documentsUrl) : [];
-                  documentUrls = Array.isArray(parsed) ? parsed.filter((url): url is string => typeof url === 'string') : record.documentsUrl ? [record.documentsUrl] : [];
-                } catch {
-                  documentUrls = record.documentsUrl ? [record.documentsUrl] : [];
-                }
+                const documentUrls = parseFormalizationDocumentUrls(record.documentsUrl);
+                const profile: User & { shops?: Shop[]; services?: Service[] } = record.artisanProfile ?? record.artisan;
+                const profileLocation = [profile?.city, profile?.district, profile?.neighborhood, profile?.location].filter(Boolean).join(' · ');
                 return (
                   <article key={record.id} className="rounded-md border border-stone-200 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <h3 className="font-semibold text-stone-900">{record.businessName}</h3>
-                        <p className="mt-1 text-sm text-stone-600">{english ? 'Artisan' : 'Artisan'} : {record.artisan?.name ?? 'Artisan'} · {record.artisan?.email}</p>
+                        <p className="mt-1 text-sm text-stone-600">{english ? 'Artisan' : 'Artisan'} : {profile?.name ?? 'Artisan'} · {profile?.email}</p>
                         <p className="mt-1 text-sm text-stone-600">{english ? 'Registration' : 'Enregistrement'} : {record.registrationNumber || (english ? 'Not provided' : 'Non renseigné')} · {english ? 'Tax ID' : 'Identifiant fiscal'} : {record.taxId || (english ? 'Not provided' : 'Non renseigné')}</p>
                         <span className="mt-2 inline-block rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700">{english ? ({ draft: 'Draft', submitted: 'Submitted', in_review: 'Under review', approved: 'Approved', rejected: 'Rejected' }[record.status] ?? record.status) : record.status}</span>
                       </div>
+                      <details className="mt-4 rounded-md border border-stone-200 bg-stone-50 p-4">
+                        <summary className="cursor-pointer font-medium text-stone-900">{english ? 'Complete artisan profile' : 'Profil complet de l’artisan'}</summary>
+                        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-2 text-sm text-stone-700">
+                            <p><strong>{english ? 'Name' : 'Nom'} :</strong> {profile?.name || (english ? 'Not provided' : 'Non renseigné')}</p>
+                            <p><strong>E-mail :</strong> {profile?.email || (english ? 'Not provided' : 'Non renseigné')}</p>
+                            <p><strong>{english ? 'Phone' : 'Téléphone'} :</strong> {profile?.phone || (english ? 'Not provided' : 'Non renseigné')}</p>
+                            <p><strong>WhatsApp :</strong> {profile?.whatsappPhone || (english ? 'Not provided' : 'Non renseigné')}</p>
+                            <p><strong>{english ? 'Location' : 'Localisation'} :</strong> {profileLocation || (english ? 'Not provided' : 'Non renseignée')}</p>
+                            <p><strong>{english ? 'Gender' : 'Genre'} :</strong> {profile?.gender || (english ? 'Not provided' : 'Non renseigné')}</p>
+                            <p><strong>{english ? 'Email verified' : 'E-mail vérifié'} :</strong> {profile?.verifiedEmail ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+                          </div>
+                          <div className="space-y-2 text-sm text-stone-700">
+                            <p><strong>RCCM :</strong> {profile?.hasRccm === null || profile?.hasRccm === undefined ? (english ? 'Not provided' : 'Non renseigné') : profile.hasRccm ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+                            <p><strong>NIU :</strong> {profile?.hasNiu === null || profile?.hasNiu === undefined ? (english ? 'Not provided' : 'Non renseigné') : profile.hasNiu ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+                            <p><strong>{english ? 'Professional artisan card' : 'Carte professionnelle d’artisan'} :</strong> {profile?.hasProfessionalArtisanCard === null || profile?.hasProfessionalArtisanCard === undefined ? (english ? 'Not provided' : 'Non renseigné') : profile.hasProfessionalArtisanCard ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+                            <p><strong>{english ? 'Professional account' : 'Compte professionnel'} :</strong> {profile?.hasProfessionalAccount === null || profile?.hasProfessionalAccount === undefined ? (english ? 'Not provided' : 'Non renseigné') : profile.hasProfessionalAccount ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+                            <p><strong>{english ? 'Fixed workshop' : 'Atelier fixe'} :</strong> {profile?.hasFixedWorkshop === null || profile?.hasFixedWorkshop === undefined ? (english ? 'Not provided' : 'Non renseigné') : profile.hasFixedWorkshop ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+                          </div>
+                        </div>
+                        {profile?.bio ? <p className="mt-4 whitespace-pre-wrap text-sm text-stone-700"><strong>{english ? 'Biography' : 'Présentation'} :</strong> {profile.bio}</p> : null}
+                        {profile?.shops?.length ? (
+                          <div className="mt-4">
+                            <h4 className="text-sm font-semibold text-stone-900">{english ? 'Shops' : 'Boutiques'} ({profile.shops.length})</h4>
+                            <ul className="mt-2 space-y-2 text-sm text-stone-700">
+                              {profile.shops.map((shop) => <li key={shop.id} className="rounded-md bg-white p-3"><strong>{shop.name}</strong> · {shop.category || (english ? 'Category not provided' : 'Catégorie non renseignée')} · {shop.city || (english ? 'City not provided' : 'Ville non renseignée')} · {shop.status} · {shop.kycDocuments?.length ?? 0} {english ? 'KYC document(s)' : 'pièce(s) KYC'}</li>)}
+                            </ul>
+                          </div>
+                        ) : <p className="mt-4 text-sm text-stone-500">{english ? 'No shop linked.' : 'Aucune boutique associée.'}</p>}
+                        {profile?.services?.length ? (
+                          <div className="mt-4">
+                            <h4 className="text-sm font-semibold text-stone-900">{english ? 'Services' : 'Services'} ({profile.services.length})</h4>
+                            <ul className="mt-2 space-y-2 text-sm text-stone-700">
+                              {profile.services.map((service) => <li key={service.id} className="rounded-md bg-white p-3"><strong>{service.title}</strong> · {service.category} · {service.status} · {service.priceMin ?? service.price ?? (english ? 'Price not provided' : 'Prix non renseigné')} FCFA</li>)}
+                            </ul>
+                          </div>
+                        ) : <p className="mt-4 text-sm text-stone-500">{english ? 'No service linked.' : 'Aucun service associé.'}</p>}
+                      </details>
                       <div className="flex flex-wrap gap-2">
                         {record.status !== 'approved' && <button type="button" onClick={() => void reviewFormalization(record, 'approved')} className="rounded-md bg-green-700 px-3 py-2 text-sm font-medium text-white hover:bg-green-800">{english ? 'Approve' : 'Approuver'}</button>}
                         {record.status !== 'in_review' && record.status !== 'approved' && <button type="button" onClick={() => void reviewFormalization(record, 'in_review')} className="rounded-md border border-amber-300 px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50">{english ? 'Under review' : 'En examen'}</button>}
@@ -382,6 +419,34 @@ export default function AdminPage() {
           )}
         </section>
       )}
+
+      {view === 'partnerships' && (
+            <section className="space-y-4 rounded-lg border border-stone-200 bg-white p-5">
+              <div>
+                <h2 className="text-xl font-semibold text-stone-900">{english ? 'Partnership requests' : 'Demandes de partenariat'} ({data.partnershipRequests.length})</h2>
+                <p className="mt-1 text-sm text-stone-600">{english ? 'Review institutions requesting a partnership with ArtisanConnect.' : 'Examiner les institutions demandant un partenariat avec ArtisanConnect.'}</p>
+              </div>
+              {!data.partnershipRequests.length ? <p className="rounded-md bg-stone-50 p-4 text-sm text-stone-600">{english ? 'No partnership request yet.' : 'Aucune demande de partenariat pour le moment.'}</p> : data.partnershipRequests.map((request) => (
+                <article key={request.id} className="space-y-3 rounded-md border border-stone-200 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold text-stone-900">{request.organizationName}</h3>
+                      <p className="text-sm text-stone-600">{request.contactName} · {request.email}{request.phone ? ` · ${request.phone}` : ''}</p>
+                      <p className="text-sm text-stone-600">{[request.city, request.district].filter(Boolean).join(' · ') || (english ? 'Location not provided' : 'Localisation non renseignée')}</p>
+                    </div>
+                    <span className="rounded-full bg-stone-100 px-3 py-1 text-xs">{request.status}</span>
+                  </div>
+                  <p className="whitespace-pre-wrap text-sm text-stone-700">{request.message}</p>
+                  {request.adminNotes ? <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">{english ? 'Admin notes' : 'Notes administratives'} : {request.adminNotes}</p> : null}
+                  <div className="flex flex-wrap gap-2">
+                    {request.status !== 'in_review' && <button type="button" onClick={() => void runAdminAction(() => api.adminReviewPartnershipRequest(request.id, 'in_review'))} className="rounded-md border border-amber-300 px-3 py-2 text-sm text-amber-800">{english ? 'Mark under review' : 'Mettre en examen'}</button>}
+                    {request.status !== 'approved' && <button type="button" onClick={() => void runAdminAction(() => api.adminReviewPartnershipRequest(request.id, 'approved'))} className="rounded-md bg-green-700 px-3 py-2 text-sm text-white">{english ? 'Approve request' : 'Approuver la demande'}</button>}
+                    {request.status !== 'rejected' && <button type="button" onClick={() => void runAdminAction(() => api.adminReviewPartnershipRequest(request.id, 'rejected'))} className="rounded-md border border-red-200 px-3 py-2 text-sm text-red-700">{english ? 'Reject request' : 'Rejeter la demande'}</button>}
+                  </div>
+                </article>
+              ))}
+            </section>
+          )}
 
       {view === 'moderation' && <ModerationAdmin />}
 
@@ -561,46 +626,14 @@ export default function AdminPage() {
             </div>
             <div className="divide-y divide-stone-100">
               {filteredUsers.slice(usersPage * PAGE_SIZE, (usersPage + 1) * PAGE_SIZE).map((member) => (
-                <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                  <div>
-                    <p className="font-medium">{member.name}</p>
-                    <p className="text-sm text-stone-600">{member.email}</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="rounded-full bg-stone-100 px-3 py-1 text-xs">{roleLabel(member.role)}</span>
-                    {member.gender && (
-                      <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs text-rose-700 capitalize">
-                        {member.gender === 'female' ? 'Femme' : member.gender === 'cooperative' ? 'Coopérative' : member.gender}
-                      </span>
-                    )}
-                        {member.isActive === false && <span className="rounded-full bg-red-100 px-3 py-1 text-xs text-red-700">{english ? 'Disabled' : 'Désactivé'}</span>}
-                    {member.role !== 'admin' && (
-                      <>
-                        <select
-                          value={member.role}
-                          onChange={(event) => void runAdminAction(() => changeRole(member, event.target.value as Role))}
-                          className="rounded-md border border-stone-200 px-2 py-1 text-sm"
-                        >
-                          {ADMIN_CREATABLE_ROLES.filter((role) => role.value !== 'admin').map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
-                        </select>
-                        <button
-                          onClick={() => void runAdminAction(() => api.adminSetUserStatus(member.id, member.isActive === false))}
-                          className="text-sm text-orange-700 underline"
-                        >
-                          {member.isActive === false ? (english ? 'Reactivate' : 'Réactiver') : (english ? 'Disable' : 'Désactiver')}
-                        </button>
-                        <button
-                          onClick={() => {
-                            if (confirm(`Supprimer définitivement ${member.name} ?`)) void runAdminAction(() => api.adminDeleteUser(member.id));
-                          }}
-                          className="text-sm text-red-700 underline"
-                        >
-                          {english ? 'Delete' : 'Supprimer'}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
+                <AdminUserRow
+                  key={member.id}
+                  member={member}
+                  english={english}
+                  roleLabel={roleLabel}
+                  changeRole={changeRole}
+                  runAdminAction={runAdminAction}
+                />
               ))}
               {filteredUsers.length === 0 && (
                 <p className="p-4 text-sm text-stone-500">{english ? 'No users match this search.' : 'Aucun utilisateur ne correspond à cette recherche.'}</p>
@@ -684,6 +717,150 @@ export default function AdminPage() {
           )}
         </section>
       )}
+    </div>
+  );
+}
+
+function AdminUserRow({ member, english, roleLabel, changeRole, runAdminAction }: {
+  member: User;
+  english: boolean;
+  roleLabel: (role: Role) => string;
+  changeRole: (member: User, role: Role) => Promise<void>;
+  runAdminAction: (action: () => Promise<unknown>) => Promise<void>;
+}) {
+  const [partnerCommission, setPartnerCommission] = useState(
+    member.partnerCommissionRate === null || member.partnerCommissionRate === undefined
+      ? ''
+      : String(Number(member.partnerCommissionRate) * 100),
+  );
+  const phone = member.whatsappPhone || member.phone;
+  const roleName = roleLabel(member.role);
+  const emailSubject = english
+    ? `ArtisanConnect follow-up — ${member.name}`
+    : `Relance ArtisanConnect — ${member.name}`;
+  const emailBody = english
+    ? `Hello ${member.name},\n\nWe are contacting you about your ArtisanConnect ${roleName.toLowerCase()} account.\n\nPlease review your profile and update your information if needed.\n\nIf you have any question, reply to this email.\n\nBest regards,\nArtisanConnect Administration`
+    : `Bonjour ${member.name},\n\nNous vous contactons concernant votre compte ArtisanConnect (${roleName.toLowerCase()}).\n\nMerci de vérifier votre profil et de mettre à jour vos informations si nécessaire.\n\nPour toute question, répondez simplement à cet e-mail.\n\nBien cordialement,\nL’équipe ArtisanConnect`;
+  const whatsappMessage = english
+    ? `Hello ${member.name},\n\nWe are contacting you about your ArtisanConnect ${roleName.toLowerCase()} account. Please review your profile and update your information if needed.\n\nArtisanConnect Administration`
+    : `Bonjour ${member.name},\n\nNous vous contactons concernant votre compte ArtisanConnect (${roleName.toLowerCase()}). Merci de vérifier votre profil et de mettre à jour vos informations si nécessaire.\n\nL’équipe ArtisanConnect`;
+  const whatsappHref = phone
+    ? `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(whatsappMessage)}`
+    : null;
+  const sendPasswordReset = async () => {
+    if (!confirm(english
+      ? `Send a secure password change link to ${member.email}?`
+      : `Envoyer un lien sécurisé de changement de mot de passe à ${member.email} ?`)) return;
+    await runAdminAction(() => api.adminSendPasswordReset(member.id));
+  };
+  const location = [member.city, member.district, member.neighborhood, member.location].filter(Boolean).join(' · ');
+  const createdAt = member.createdAt ? new Date(member.createdAt).toLocaleString(english ? 'en-GB' : 'fr-FR') : null;
+  const updatedAt = member.updatedAt ? new Date(member.updatedAt).toLocaleString(english ? 'en-GB' : 'fr-FR') : null;
+  const formalization = [
+    ['RCCM', member.hasRccm],
+    ['NIU', member.hasNiu],
+    [english ? 'Professional artisan card' : 'Carte professionnelle', member.hasProfessionalArtisanCard],
+    [english ? 'Professional account' : 'Compte professionnel', member.hasProfessionalAccount],
+    [english ? 'Fixed workshop' : 'Atelier fixe', member.hasFixedWorkshop],
+  ] as const;
+
+  return (
+    <div className="p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="font-medium">{member.name}</p>
+          <p className="text-sm text-stone-600">{member.email}</p>
+          {phone ? <p className="mt-1 text-sm text-stone-600">{english ? 'Phone' : 'Téléphone'} : {phone}</p> : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="rounded-full bg-stone-100 px-3 py-1 text-xs">{roleLabel(member.role)}</span>
+          {member.gender && (
+            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs text-rose-700 capitalize">
+              {member.gender === 'female' ? 'Femme' : member.gender === 'cooperative' ? 'Coopérative' : member.gender}
+            </span>
+          )}
+          {member.isActive === false && <span className="rounded-full bg-red-100 px-3 py-1 text-xs text-red-700">{english ? 'Disabled' : 'Désactivé'}</span>}
+          {member.role !== 'admin' && (
+            <>
+              <select
+                value={member.role}
+                onChange={(event) => void runAdminAction(() => changeRole(member, event.target.value as Role))}
+                className="rounded-md border border-stone-200 px-2 py-1 text-sm"
+              >
+                {ADMIN_CREATABLE_ROLES.filter((role) => role.value !== 'admin').map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
+              </select>
+              <button onClick={() => void runAdminAction(() => api.adminSetUserStatus(member.id, member.isActive === false))} className="text-sm text-orange-700 underline">
+                {member.isActive === false ? (english ? 'Reactivate' : 'Réactiver') : (english ? 'Disable' : 'Désactiver')}
+              </button>
+              <button onClick={() => { if (confirm(`Supprimer définitivement ${member.name} ?`)) void runAdminAction(() => api.adminDeleteUser(member.id)); }} className="text-sm text-red-700 underline">
+                {english ? 'Delete' : 'Supprimer'}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      <details className="mt-3 rounded-md border border-stone-200 bg-stone-50 p-3">
+        <summary className="cursor-pointer text-sm font-medium text-amber-800">{english ? 'View complete profile and contact options' : 'Voir le profil complet et les options de relance'}</summary>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2 text-sm text-stone-700">
+            <p><strong>{english ? 'Email' : 'E-mail'} :</strong> {member.email}</p>
+            <p><strong>{english ? 'Phone' : 'Téléphone'} :</strong> {member.phone || (english ? 'Not provided' : 'Non renseigné')}</p>
+            <p><strong>WhatsApp :</strong> {member.whatsappPhone || (english ? 'Not provided' : 'Non renseigné')}</p>
+            <p><strong>{english ? 'Location' : 'Localisation'} :</strong> {location || (english ? 'Not provided' : 'Non renseignée')}</p>
+            <p><strong>{english ? 'Profile' : 'Profil'} :</strong> {member.gender || (english ? 'Not provided' : 'Non renseigné')}</p>
+            <p><strong>{english ? 'Email verified' : 'E-mail vérifié'} :</strong> {member.verifiedEmail ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+            <p><strong>{english ? 'Phone verified' : 'Téléphone vérifié'} :</strong> {member.verifiedPhone ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+          </div>
+          <div className="space-y-2 text-sm text-stone-700">
+            <p><strong>{english ? 'Account created' : 'Compte créé'} :</strong> {createdAt || (english ? 'Not available' : 'Non disponible')}</p>
+            <p><strong>{english ? 'Last profile update' : 'Dernière mise à jour'} :</strong> {updatedAt || (english ? 'Not available' : 'Non disponible')}</p>
+            <p><strong>{english ? 'Status' : 'Statut'} :</strong> {member.isActive === false ? (english ? 'Disabled' : 'Désactivé') : (english ? 'Active' : 'Actif')}</p>
+            {member.bio ? <p className="whitespace-pre-wrap"><strong>{english ? 'Biography' : 'Présentation'} :</strong> {member.bio}</p> : null}
+          </div>
+        </div>
+        <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
+          {formalization.map(([label, value]) => (
+            <p key={label}><strong>{label} :</strong> {value === null || value === undefined ? (english ? 'Not provided' : 'Non renseigné') : value ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
+          ))}
+        </div>
+        {member.role === 'institution' ? (
+          <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-4">
+            <label htmlFor={`partner-commission-${member.id}`} className="block text-sm font-medium text-amber-900">
+              {english ? 'Partner commission rate (%)' : 'Taux de commission partenaire (%)'}
+            </label>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <input
+                id={`partner-commission-${member.id}`}
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                value={partnerCommission}
+                onChange={(event) => setPartnerCommission(event.target.value)}
+                placeholder={english ? 'No commission' : 'Aucune commission'}
+                className="w-36 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => void runAdminAction(async () => {
+                  const normalized = partnerCommission.trim() ? Number(partnerCommission) / 100 : null;
+                  await api.adminSetPartnerCommission(member.id, normalized);
+                })}
+                className="rounded-md bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-800"
+              >
+                {english ? 'Save commission' : 'Enregistrer le taux'}
+              </button>
+              <p className="text-xs text-stone-600">{english ? 'Leave empty for institutions that receive no commission.' : 'Laissez vide pour les institutions qui ne reçoivent aucune commission.'}</p>
+            </div>
+          </div>
+        ) : null}
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button type="button" onClick={() => void sendPasswordReset()} className="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800">{english ? 'Send password change link' : 'Envoyer le lien de changement de mot de passe'}</button>
+          <a href={`mailto:${member.email}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`} className="rounded-md bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-800">{english ? 'Relaunch by email' : 'Relancer par e-mail'}</a>
+          {whatsappHref ? <a href={whatsappHref} target="_blank" rel="noreferrer" className="rounded-md bg-green-700 px-3 py-2 text-sm font-medium text-white hover:bg-green-800">{english ? 'Relaunch by WhatsApp' : 'Relancer sur WhatsApp'}</a> : null}
+          {!phone ? <p className="text-sm text-stone-500">{english ? 'No WhatsApp phone is available.' : 'Aucun numéro WhatsApp disponible.'}</p> : null}
+        </div>
+      </details>
     </div>
   );
 }
