@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { randomBytes } from 'node:crypto';
 import { Order, Payment, Listing, User } from '../../entities/index.js';
 import { ShopsService } from '../shops/shops.service.js';
 import { OrangeMoneyService } from './orange-money.service.js';
@@ -77,7 +78,7 @@ export class EscrowService {
       await this.dataSource.getRepository(Payment).save(payment);
     }
 
-    const reference = payment.notchpayReference || orderId;
+    const reference = payment.notchpayReference || `${orderId}-${randomBytes(8).toString('hex')}`;
     if (!payment.notchpayReference) {
       payment.notchpayReference = reference;
       await this.dataSource.getRepository(Payment).save(payment);
@@ -134,20 +135,25 @@ export class EscrowService {
     return this.initiateNotchPayPayment(orderId, buyerId, 'orange_money', payerPhone);
   }
 
-  async checkNotchPayStatus(orderId: string, requesterId: string) {
-    const order = await this.ordersRepository.findOne({ where: { id: orderId } });
+  async checkNotchPayStatus(orderIdOrReference: string, requesterId: string) {
+    const payment = await this.dataSource.getRepository(Payment).findOne({
+      where: [
+        { orderId: orderIdOrReference },
+        { notchpayReference: orderIdOrReference },
+      ],
+    });
+    if (!payment) throw new NotFoundException('Paiement introuvable');
+    const order = await this.ordersRepository.findOne({ where: { id: payment.orderId } });
     if (!order) throw new NotFoundException('Commande introuvable');
     if (order.buyerId !== requesterId && order.sellerId !== requesterId) {
       throw new ForbiddenException('Cette commande ne vous concerne pas');
     }
-    const payment = await this.dataSource.getRepository(Payment).findOne({ where: { orderId } });
-    if (!payment) throw new NotFoundException('Paiement introuvable');
     if (!payment.notchpayReference) {
       throw new BadRequestException('Aucune transaction Notch Pay n’est associée à ce paiement');
     }
     if (payment.status === 'refunded') throw new BadRequestException('Ce paiement a été remboursé');
     const result = await this.notchPayService.getPaymentStatus(payment.notchpayReference);
-    return this.applyNotchPayStatus(orderId, payment.notchpayReference, result);
+    return this.applyNotchPayStatus(payment.orderId, payment.notchpayReference, result);
   }
 
   async handleNotchPayWebhook(body: Record<string, unknown>) {

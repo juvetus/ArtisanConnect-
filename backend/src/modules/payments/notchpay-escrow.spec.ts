@@ -79,7 +79,7 @@ describe('EscrowService Notch Pay callbacks', () => {
       orderId: 'order-card',
       method: 'card',
       status: 'pending',
-      notchpayReference: 'order-card',
+      notchpayReference: 'notchpay-card',
       notchpayTransactionId: 'pay-card',
       notchpayAuthorizationUrl: 'https://pay.notchpay.co/pay-card',
     };
@@ -113,8 +113,14 @@ describe('EscrowService Notch Pay callbacks', () => {
       {} as never,
     );
 
-    const status = await service.checkNotchPayStatus('order-card', 'buyer-card');
+    const status = await service.checkNotchPayStatus('notchpay-card', 'buyer-card');
 
+    expect(paymentRepository.findOne).toHaveBeenCalledWith({
+      where: [
+        { orderId: 'notchpay-card' },
+        { notchpayReference: 'notchpay-card' },
+      ],
+    });
     expect(status).toMatchObject({
       status: 'PENDING',
       paymentStatus: 'pending',
@@ -145,12 +151,12 @@ describe('EscrowService Notch Pay callbacks', () => {
     };
     const notchPayService = {
       getPaymentStatus: vi.fn(),
-      initializePayment: vi.fn().mockResolvedValue({
-        reference: 'order-stale',
+      initializePayment: vi.fn(async (input: { reference: string }) => ({
+        reference: input.reference,
         transactionId: 'pay-stale',
         status: 'PENDING',
         authorizationUrl: 'https://pay.notchpay.co/pay-stale',
-      }),
+      })),
     };
     const service = new EscrowService(
       { findOne: vi.fn().mockResolvedValue({
@@ -177,11 +183,11 @@ describe('EscrowService Notch Pay callbacks', () => {
 
     expect(notchPayService.getPaymentStatus).not.toHaveBeenCalled();
     expect(notchPayService.initializePayment).toHaveBeenCalledWith(expect.objectContaining({
-      reference: 'order-stale',
+      reference: expect.stringMatching(/^order-stale-/),
       method: 'orange_money',
     }));
     expect(result).toMatchObject({
-      reference: 'order-stale',
+      reference: expect.stringMatching(/^order-stale-/),
       transactionId: 'pay-stale',
       status: 'PENDING',
       authorizationUrl: 'https://pay.notchpay.co/pay-stale',
