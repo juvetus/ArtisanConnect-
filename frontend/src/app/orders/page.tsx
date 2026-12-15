@@ -1,12 +1,12 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
+import Link from 'next/link';
 import { formatXAF } from '@/lib/format';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ReviewSection } from '@/components/ReviewSection';
@@ -382,7 +382,7 @@ export default function OrdersPage() {
                         </button>
                       </div>
                     )}
-                    {order.payment?.status === 'pending' && order.payment.iwomipayInternalId && iwomipayStatuses[order.id] !== 'FAILED' && (
+                    {order.payment?.status === 'pending' && order.payment.iwomipayInternalId && order.paymentMethod !== 'card' && iwomipayStatuses[order.id] !== 'FAILED' && (
                       <button
                         onClick={() => void refreshIwomipayStatus(order)}
                         disabled={!MOBILE_MONEY_ENABLED || busyId === order.id}
@@ -390,6 +390,13 @@ export default function OrdersPage() {
                       >
                         {english ? 'Check payment status' : 'Vérifier le statut du paiement'}
                       </button>
+                    )}
+                    {order.payment?.status === 'pending' && order.payment.iwomipayInternalId && order.paymentMethod === 'card' && (
+                      <p role="note" className="text-xs text-stone-600">
+                        {english
+                          ? 'Card payment status verification is not available in the Iwomipay sandbox yet.'
+                          : 'La vérification du statut des paiements carte n’est pas encore disponible dans le sandbox Iwomipay.'}
+                      </p>
                     )}
                     {(order.deliveryMethod === 'carrier' ? order.carrierVerified : order.sellerConfirmedAvailability) && !order.buyerConfirmedReception && (
                       <button
@@ -427,6 +434,10 @@ export default function OrdersPage() {
                 <span className="text-lg font-semibold">{formatXAF(order.totalPrice)}</span>
                 <StatusBadge status={order.status} />
               </div>
+              <p className="mt-3 text-xs text-stone-500">
+                {english ? 'Refunds are reviewed according to the order status and payment.' : 'Les remboursements sont examinés selon l’état de la commande et du paiement.'}{' '}
+                <Link href="/remboursement" className="font-medium text-amber-800 underline">{english ? 'Read the refund policy' : 'Lire la politique de remboursement'}</Link>
+              </p>
                 </div>
               </details>
             </li>

@@ -8,6 +8,7 @@ const LEGAL_LINKS: { id: LegalDocumentId; href: string; label: Record<'fr' | 'en
   { id: 'legal-notice', href: '/mentions-legales', label: { fr: 'Mentions légales', en: 'Legal notice' } },
   { id: 'privacy', href: '/confidentialite', label: { fr: 'Confidentialité', en: 'Privacy' } },
   { id: 'terms', href: '/conditions', label: { fr: 'Conditions', en: 'Terms' } },
+  { id: 'refund', href: '/remboursement', label: { fr: 'Remboursement', en: 'Refunds' } },
 ];
 
 export function LegalDocumentPage({ documentId }: { documentId: LegalDocumentId }) {

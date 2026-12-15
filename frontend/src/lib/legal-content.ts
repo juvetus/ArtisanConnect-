@@ -1,6 +1,6 @@
 import type { Language } from '@/lib/i18n';
 
-export type LegalDocumentId = 'legal-notice' | 'privacy' | 'terms';
+export type LegalDocumentId = 'legal-notice' | 'privacy' | 'terms' | 'refund';
 
 export type LegalSection = {
   title: string;
@@ -15,6 +15,90 @@ type LegalDocumentText = {
 };
 
 export const LEGAL_DOCUMENTS: Record<LegalDocumentId, Record<Language, LegalDocumentText>> = {
+  refund: {
+    fr: {
+      title: 'Politique de remboursement',
+      intro: 'Règles applicables aux demandes de remboursement et aux annulations sur ArtisanConnect.',
+      sections: [
+        {
+          title: 'Quand demander un remboursement',
+          paragraphs: [
+            'Une demande peut être faite lorsqu’une commande est annulée avant la remise, lorsque le produit ou la prestation est indisponible, ou lorsque le produit est refusé comme non conforme lors de la vérification prévue au parcours.',
+            'La demande doit être faite depuis la commande concernée ou auprès du support, avec le numéro de commande, le motif et les éléments justificatifs disponibles.',
+          ],
+        },
+        {
+          title: 'Cas non remboursables',
+          paragraphs: [
+            'Aucun remboursement automatique n’est dû après confirmation de la réception et versement du paiement à l’artisan.',
+            'Une annulation après la réalisation du service, une modification de choix personnelle ou un changement d’avis sans défaut constaté ne donne pas automatiquement droit à un remboursement.',
+          ],
+        },
+        {
+          title: 'Examen de la demande',
+          paragraphs: [
+            'ArtisanConnect examine l’état de la commande, le paiement, les confirmations des parties et les échanges disponibles avant de décider.',
+            'Une demande peut être approuvée, refusée ou demandée en complément d’informations. Une décision peut également être prise après examen d’un litige.',
+          ],
+        },
+        {
+          title: 'Retour du montant',
+          paragraphs: [
+            'Lorsqu’un remboursement est approuvé, le montant est retourné au moyen de paiement initial lorsque le prestataire le permet.',
+            'Les délais dépendent du prestataire Mobile Money, de la banque ou du réseau concerné. Aucun transfert réel n’est effectué pour une transaction en mode test ou sandbox.',
+          ],
+        },
+        {
+          title: 'Frais et exceptions',
+          paragraphs: [
+            'Les frais engagés auprès d’un prestataire tiers peuvent être soumis aux règles de ce prestataire.',
+            'Un remboursement peut être accordé par accord écrit entre les parties, par obligation légale ou après examen d’un litige.',
+          ],
+        },
+      ],
+    },
+    en: {
+      title: 'Refund policy',
+      intro: 'Rules applying to refund requests and cancellations on ArtisanConnect.',
+      sections: [
+        {
+          title: 'When to request a refund',
+          paragraphs: [
+            'A request may be made when an order is cancelled before handover, when a product or service is unavailable, or when a product is rejected as non-compliant during the workflow verification step.',
+            'The request must be made from the relevant order or through support, with the order number, reason and any available evidence.',
+          ],
+        },
+        {
+          title: 'Cases not automatically refundable',
+          paragraphs: [
+            'No automatic refund is due after receipt has been confirmed and payment has been released to the artisan.',
+            'A cancellation after completion, a personal change of choice or a change of mind without a confirmed defect does not automatically create a refund entitlement.',
+          ],
+        },
+        {
+          title: 'Request review',
+          paragraphs: [
+            'ArtisanConnect reviews the order status, payment, party confirmations and available communications before deciding.',
+            'A request may be approved, rejected or require additional information. A decision may also follow dispute review.',
+          ],
+        },
+        {
+          title: 'Returning the amount',
+          paragraphs: [
+            'When approved, the amount is returned to the original payment method where supported by the provider.',
+            'Timing depends on the Mobile Money provider, bank or network involved. No real transfer is made for a test or sandbox transaction.',
+          ],
+        },
+        {
+          title: 'Fees and exceptions',
+          paragraphs: [
+            'Fees charged by a third-party provider may be subject to that provider’s own rules.',
+            'A refund may be granted by written agreement between the parties, legal obligation or after dispute review.',
+          ],
+        },
+      ],
+    },
+  },
   'legal-notice': {
     fr: {
       title: 'Mentions légales',

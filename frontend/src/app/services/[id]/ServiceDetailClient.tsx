@@ -202,7 +202,7 @@ export default function ServiceDetailClient({ service, reviews }: { service: Ser
             {deliveryMethod !== 'workshop' ? <div><p className="mb-2 text-sm font-medium text-stone-700">Position du lieu</p><LocationPicker latitude={deliveryLatitude} longitude={deliveryLongitude} onChange={([lat, lng]) => { setDeliveryLatitude(lat); setDeliveryLongitude(lng); }} /></div> : null}
 
             <label className="flex items-start gap-3 text-sm text-stone-700"><input type="checkbox" checked={clientConfirmed} onChange={(event) => setClientConfirmed(event.target.checked)} required className="mt-1" />Je confirme que les informations de cette demande sont exactes.</label>
-            <label className="flex items-start gap-3 text-sm text-stone-700"><input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} required className="mt-1" />J’ai lu et j’accepte les conditions d’exécution du service.</label>
+            <label className="flex items-start gap-3 text-sm text-stone-700"><input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} required className="mt-1" />J’ai lu et j’accepte les conditions d’exécution du service et la <Link href="/remboursement" target="_blank" rel="noreferrer" className="text-amber-800 underline">politique de remboursement</Link>.</label>
 
             <button type="submit" disabled={submitting} className="rounded-md bg-amber-700 px-5 py-3 font-medium text-white hover:bg-amber-800 disabled:bg-stone-400">{submitting ? 'Envoi...' : 'Envoyer la demande'}</button>
           </form>
