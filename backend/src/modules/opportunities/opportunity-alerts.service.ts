@@ -1,11 +1,11 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { Cron } from '@nestjs/schedule';
 import { Notification } from '../../entities/notification.entity.js';
 import { OpportunityDelivery, OpportunityPreference } from '../../entities/opportunity.entity.js';
 import { EmailService } from '../email/email.service.js';
-import { WhatsAppService } from '../whatsapp/whatsapp.service.js';
+import { WhatsAppService, type WhatsAppWebhookHeaders } from '../whatsapp/whatsapp.service.js';
 import { OpportunitiesService } from './opportunities.service.js';
 
 @Injectable()
@@ -46,13 +46,66 @@ export class OpportunityAlertsService {
     catch (error) { this.logger.error(`Analyse automatique : ${error instanceof Error ? error.message : 'erreur inconnue'}`); }
   }
 
-  async report() {
-    const [items, counts] = await Promise.all([
-      this.db.getRepository(OpportunityDelivery).find({ order: { createdAt: 'DESC' }, take: 100 }),
-      this.db.getRepository(OpportunityDelivery).createQueryBuilder('delivery')
-        .select('delivery.status', 'status').addSelect('COUNT(*)::int', 'count').groupBy('delivery.status').getRawMany(),
-    ]);
+  async report(status?: string, period?: string) {
+    const allowedStatuses = ['pending', 'sending', 'sent', 'failed', 'skipped'];
+    const selectedStatus = status && allowedStatuses.includes(status) ? status : undefined;
+    let from: Date | null = null;
+    if (period === '24h') from = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    if (period === '7d') from = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    if (period === '30d') from = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const query = this.db.getRepository(OpportunityDelivery).createQueryBuilder('delivery');
+    if (selectedStatus) query.andWhere('delivery.status = :status', { status: selectedStatus });
+    if (from) query.andWhere('delivery.createdAt >= :from', { from });
+    const itemsPromise = query.clone().orderBy('delivery.createdAt', 'DESC').take(100).getMany();
+    const countQuery = this.db.getRepository(OpportunityDelivery).createQueryBuilder('delivery')
+      .select('delivery.status', 'status').addSelect('COUNT(*)::int', 'count');
+    if (selectedStatus) countQuery.andWhere('delivery.status = :status', { status: selectedStatus });
+    if (from) countQuery.andWhere('delivery.createdAt >= :from', { from });
+    const countsPromise = countQuery.groupBy('delivery.status').getRawMany();
+    const [items, counts] = await Promise.all([itemsPromise, countsPromise]);
     return { items, counts };
+  }
+
+  async handleWhatsAppWebhook(body: Record<string, unknown>, headers: WhatsAppWebhookHeaders, rawBody?: Buffer) {
+    this.whatsapp.verifyWebhookSignature(headers, rawBody);
+    const entries = Array.isArray(body.entry) ? body.entry as Record<string, unknown>[] : [];
+    const statuses: Array<{ id?: string; status?: string; errors?: Array<{ code?: number; title?: string }> }> = [];
+    for (const entry of entries) {
+      const changes = Array.isArray(entry.changes) ? entry.changes as Record<string, unknown>[] : [];
+      for (const change of changes) {
+        const value = change.value && typeof change.value === 'object'
+          ? change.value as Record<string, unknown>
+          : {};
+        if (Array.isArray(value.statuses)) {
+          statuses.push(...value.statuses as typeof statuses);
+        }
+      }
+    }
+    if (!statuses.length) throw new BadRequestException('Événement WhatsApp sans statut');
+
+    const repo = this.db.getRepository(OpportunityDelivery);
+    let updated = 0;
+    for (const status of statuses) {
+      if (!status.id || !status.status) continue;
+      const providerStatus = status.status === 'sent' || status.status === 'delivered' || status.status === 'read'
+        ? status.status
+        : status.status === 'failed'
+          ? 'failed'
+          : null;
+      if (!providerStatus) continue;
+      const error = status.errors?.[0];
+      const result = await repo.update(
+        { providerMessageId: status.id },
+        {
+          providerStatus,
+          providerErrorCode: error?.code ? String(error.code) : null,
+          error: error?.title ?? null,
+          status: providerStatus === 'failed' ? 'failed' : 'sent',
+        },
+      );
+      updated += result.affected ?? 0;
+    }
+    return { success: true, updated };
   }
 
   async dispatch() {
@@ -145,7 +198,14 @@ export class OpportunityAlertsService {
         sent = await this.email.send({ to: user.email, subject: `[ArtisanConnect] ${title}`, text: `${content}\n\n${url}\n\nGérer mes alertes : ${base.replace(/\/$/, '')}/opportunities` });
       } else {
         if (!user.whatsappPhone && !user.phone) throw new Error('Numéro WhatsApp absent');
-        sent = await this.whatsapp.sendNotification(user.whatsappPhone || user.phone, user.name, title, content, url);
+        const result = await this.whatsapp.sendNotificationDetailed(user.whatsappPhone || user.phone, user.name, title, content, url);
+        sent = result.success;
+        await repo.update(delivery.id, {
+          providerMessageId: result.messageId ?? null,
+          providerStatus: result.success ? 'sent' : 'failed',
+          providerErrorCode: result.errorCode ?? null,
+          error: result.errorMessage ?? null,
+        });
       }
       if (!sent) throw new Error('Canal non configuré ou envoi refusé/non confirmé par le fournisseur. Vérifiez les journaux du canal.');
       await repo.update(delivery.id, { status: 'sent', error: null });

@@ -75,11 +75,17 @@ export default function AdminOpportunitiesPage() {
   const writable = Boolean(user && ['admin', 'editor'].includes(user.role));
   const [skip, setSkip] = useState(0);
   const [status, setStatus] = useState('');
+  const [deliveryStatus, setDeliveryStatus] = useState('');
+  const [deliveryPeriod, setDeliveryPeriod] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [manual, setManual] = useState({ title: '', sourceUrl: '', organization: '', location: 'Cameroun', reference: '', deadline: '' });
-  const { data: dashboard, error: dashboardError, mutate: refreshDashboard } = useSWR(allowed ? ['opportunity-admin-dashboard', user.id] : null, api.opportunityAdminDashboard, { refreshInterval: 10000 });
+  const { data: dashboard, error: dashboardError, mutate: refreshDashboard } = useSWR(
+    allowed ? ['opportunity-admin-dashboard', user.id, deliveryStatus, deliveryPeriod] : null,
+    () => api.opportunityAdminDashboard(deliveryStatus || undefined, deliveryPeriod || undefined),
+    { refreshInterval: 10000 },
+  );
   const { data, error: listError, mutate } = useSWR(allowed ? ['opportunity-admin-notices', user.id, skip] : null, () => api.opportunityAdminNotices(skip), { refreshInterval: 10000 });
   async function action(run: () => Promise<unknown>) {
     setBusy(true); setError(''); setNotice('');
@@ -120,8 +126,12 @@ export default function AdminOpportunitiesPage() {
           {!dashboard.runs.length && <p>{en ? 'No collection run yet.' : 'Aucune collecte effectuée.'}</p>}
           {dashboard.runs.map((run) => <p key={run.id}><strong>{run.source}</strong> · {opportunityDate(run.createdAt, language)} · {run.status} · {run.fetched} {en ? 'found' : 'trouvés'} / {run.imported} {en ? 'imported' : 'importés'} · {run.duplicateCount ?? 0} {en ? 'duplicates' : 'doublons'} · {run.expiredCount ?? 0} {en ? 'expired' : 'expirés'}{run.error && <span className="block text-red-700">{run.error}</span>}</p>)}
           <h3 className="border-t pt-3 font-semibold">{en ? 'Alerts' : 'Alertes'}</h3>
+          <div className="flex flex-wrap gap-3">
+            <label className="text-sm">{en ? 'Delivery status' : 'Statut de livraison'}<select value={deliveryStatus} onChange={(event) => setDeliveryStatus(event.target.value)} className="field mt-1"><option value="">{en ? 'All statuses' : 'Tous les statuts'}</option><option value="pending">pending</option><option value="sending">sending</option><option value="sent">sent</option><option value="failed">failed</option><option value="skipped">skipped</option></select></label>
+            <label className="text-sm">{en ? 'Period' : 'Période'}<select value={deliveryPeriod} onChange={(event) => setDeliveryPeriod(event.target.value)} className="field mt-1"><option value="">{en ? 'All periods' : 'Toutes les périodes'}</option><option value="24h">24 h</option><option value="7d">7 jours</option><option value="30d">30 jours</option></select></label>
+          </div>
           <p>{dashboard.deliveries.counts.map((row) => `${row.status} : ${row.count}`).join(' · ') || (en ? 'No delivery yet' : 'Aucun envoi')}</p>
-          {dashboard.deliveries.items.filter((item) => item.error).map((item) => <p key={item.id} className="text-red-700">{item.channel} · {item.status} : {item.error}</p>)}
+          {dashboard.deliveries.items.map((item) => <p key={item.id} className={item.status === 'failed' ? 'text-red-700' : 'text-stone-700'}>{item.channel} · {item.status}{item.providerStatus ? ` · ${item.providerStatus}` : ''}{item.providerMessageId ? ` · ${item.providerMessageId}` : ''}{item.providerErrorCode ? ` · ${item.providerErrorCode}` : ''}{item.error ? ` : ${item.error}` : ''}</p>)}
           <p className="text-xs text-stone-600">{en ? '“sent” means accepted by the channel, not read. Failed or interrupted external sends are not retried automatically to avoid duplicate messages.' : '« sent » signifie accepté par le canal, pas lu. Les envois externes échoués ou interrompus ne sont pas relancés automatiquement afin d’éviter les doublons.'}</p>
         </div></details>
       </>}

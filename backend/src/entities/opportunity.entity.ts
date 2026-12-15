@@ -185,6 +185,15 @@ export class OpportunityDelivery {
   @Column({ type: 'text', nullable: true })
   error: string | null;
 
+  @Column({ type: 'varchar', nullable: true })
+  providerMessageId: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  providerStatus: 'sent' | 'delivered' | 'read' | 'failed' | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  providerErrorCode: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

@@ -1,7 +1,9 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Param, ParseUUIDPipe, Patch, Post, Query, RawBody } from '@nestjs/common';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { OpportunitiesService } from './opportunities.service.js';
 import { OpportunityAlertsService } from './opportunity-alerts.service.js';
+import { Public } from '../auth/public.decorator.js';
+import type { WhatsAppWebhookHeaders } from '../whatsapp/whatsapp.service.js';
 
 @Controller('opportunities')
 export class OpportunitiesController {
@@ -38,8 +40,22 @@ export class OpportunitiesController {
   }
 
   @Get('admin/dashboard')
-  async dashboard(@CurrentUser() user: AuthUser) {
-    this.admin(user); return { ...await this.service.dashboard(), deliveries: await this.alerts.report() };
+  async dashboard(
+    @CurrentUser() user: AuthUser,
+    @Query('status') status?: string,
+    @Query('period') period?: string,
+  ) {
+    this.admin(user); return { ...await this.service.dashboard(), deliveries: await this.alerts.report(status, period) };
+  }
+
+  @Public()
+  @Post('whatsapp/webhook')
+  whatsappWebhook(
+    @Body() body: Record<string, unknown>,
+    @Headers() headers: WhatsAppWebhookHeaders,
+    @RawBody() rawBody?: Buffer,
+  ) {
+    return this.alerts.handleWhatsAppWebhook(body, headers, rawBody);
   }
 
   @Get('admin/notices')

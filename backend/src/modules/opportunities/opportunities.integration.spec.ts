@@ -21,7 +21,10 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
   let alerts: OpportunityAlertsService;
   let sequence = 0;
   const email = { send: vi.fn().mockResolvedValue(true) };
-  const whatsapp = { sendNotification: vi.fn().mockResolvedValue(true) };
+  const whatsapp = {
+    sendNotification: vi.fn().mockResolvedValue(true),
+    sendNotificationDetailed: vi.fn().mockResolvedValue({ success: true, messageId: 'wamid-test' }),
+  };
   const config = new ConfigService({ FRONTEND_URL: 'https://example.test', AI_API_KEY: 'test-key', AI_BASE_URL: 'https://ai.example.test/v1', OPPORTUNITY_WHATSAPP_ENABLED: 'true', OPPORTUNITY_EMAIL_ENABLED: 'true' });
 
   beforeAll(async () => {
@@ -52,7 +55,7 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
     config.set('OPPORTUNITY_WHATSAPP_ENABLED', 'true');
     config.set('OPPORTUNITY_EMAIL_ENABLED', 'true');
     email.send.mockClear();
-    whatsapp.sendNotification.mockClear();
+    whatsapp.sendNotificationDetailed.mockClear();
     email.send.mockResolvedValue(true);
     await db.getRepository(Opportunity).createQueryBuilder().delete().execute();
     await db.getRepository(OpportunityPreference).createQueryBuilder().delete().execute();
@@ -183,7 +186,7 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
     expect(deliveries.every((item) => item.userId === user.id && item.status === 'sent')).toBe(true);
     expect(await db.getRepository(Notification).countBy({ recipientId: user.id, relatedId: notice.id })).toBe(1);
     expect(email.send).toHaveBeenCalledOnce();
-    expect(whatsapp.sendNotification).toHaveBeenCalledOnce();
+    expect(whatsapp.sendNotificationDetailed).toHaveBeenCalledOnce();
   });
 
   it('suspends WhatsApp without affecting e-mail and resumes pending deliveries after activation', async () => {
@@ -194,12 +197,12 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
     config.set('OPPORTUNITY_WHATSAPP_ENABLED', 'false');
     expect(service.configuration().whatsappAvailable).toBe(false);
     await alerts.dispatch();
-    expect(whatsapp.sendNotification).not.toHaveBeenCalled();
+    expect(whatsapp.sendNotificationDetailed).not.toHaveBeenCalled();
     expect(email.send).toHaveBeenCalledOnce();
     expect(await db.getRepository(OpportunityDelivery).findOneByOrFail({ opportunityId: notice.id, channel: 'whatsapp' })).toMatchObject({ status: 'pending' });
     config.set('OPPORTUNITY_WHATSAPP_ENABLED', 'true');
     await alerts.dispatch();
-    expect(whatsapp.sendNotification).toHaveBeenCalledOnce();
+    expect(whatsapp.sendNotificationDetailed).toHaveBeenCalledOnce();
   });
 
   it('does not silently succeed or retry an unconfirmed external delivery', async () => {

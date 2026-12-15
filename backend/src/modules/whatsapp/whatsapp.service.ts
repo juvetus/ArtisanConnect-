@@ -1,5 +1,17 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+export interface WhatsAppSendResult {
+  success: boolean;
+  messageId?: string;
+  errorCode?: string;
+  errorMessage?: string;
+}
+
+export interface WhatsAppWebhookHeaders {
+  'x-hub-signature-256'?: string;
+}
 
 @Injectable()
 export class WhatsAppService {
@@ -8,20 +20,38 @@ export class WhatsAppService {
   constructor(private readonly config: ConfigService) {}
 
   async sendNotification(phone: string | null | undefined, recipientName: string, title: string, content: string, link: string, isAdmin = false): Promise<boolean> {
-    const recipient = phone?.trim() || (isAdmin ? this.config.get<string>('ADMIN_WHATSAPP_PHONE', '+33782510546') : undefined);
-    if (!recipient) return false;
-    return this.sendTemplate(recipient, [recipientName, `${title}: ${content}`, link]);
+    return (await this.sendNotificationDetailed(phone, recipientName, title, content, link, isAdmin)).success;
   }
 
-  private async sendTemplate(phone: string | null | undefined, parameters: string[]): Promise<boolean> {
+  async sendNotificationDetailed(phone: string | null | undefined, recipientName: string, title: string, content: string, link: string, isAdmin = false): Promise<WhatsAppSendResult> {
+    const recipient = phone?.trim() || (isAdmin ? this.config.get<string>('ADMIN_WHATSAPP_PHONE', '+33782510546') : undefined);
+    if (!recipient) {
+      return { success: false, errorCode: 'PHONE_MISSING', errorMessage: 'Numéro WhatsApp absent' };
+    }
+    return this.sendTemplateDetailed(recipient, [recipientName, `${title}: ${content}`, link]);
+  }
+
+  private async sendTemplateDetailed(phone: string | null | undefined, parameters: string[]): Promise<WhatsAppSendResult> {
     const accessToken = this.config.get<string>('WHATSAPP_ACCESS_TOKEN');
     const phoneNumberId = this.config.get<string>('WHATSAPP_PHONE_NUMBER_ID');
     const templateName = this.config.get<string>('WHATSAPP_NOTIFICATION_TEMPLATE')
       || this.config.get<string>('WHATSAPP_SERVICE_REQUEST_TEMPLATE');
-    if (!accessToken || !phoneNumberId || !templateName || !phone) return false;
+    if (!accessToken || !phoneNumberId || !templateName || !phone) {
+      return {
+        success: false,
+        errorCode: 'CONFIG_MISSING',
+        errorMessage: 'Configuration WhatsApp incomplète',
+      };
+    }
 
     const recipient = this.normalizePhone(phone);
-    if (!recipient) return false;
+    if (!recipient) {
+      return {
+        success: false,
+        errorCode: 'INVALID_PHONE',
+        errorMessage: 'Numéro WhatsApp invalide',
+      };
+    }
 
     const version = this.config.get<string>('WHATSAPP_GRAPH_API_VERSION', 'v22.0');
     try {
@@ -42,14 +72,54 @@ export class WhatsAppService {
           },
         }),
       });
-      if (!response.ok) {
-        this.logger.warn(`WhatsApp template delivery failed with status ${response.status}`);
-        return false;
+      let data: {
+        messages?: { id?: string }[];
+        error?: { code?: number; message?: string };
+      } = {};
+      try {
+        data = await response.json() as typeof data;
+      } catch {
+        if (response.ok) {
+          return { success: true };
+        }
       }
-      return true;
+      if (!response.ok) {
+        const errorCode = data.error?.code ? String(data.error.code) : `HTTP_${response.status}`;
+        const errorMessage = data.error?.message || `WhatsApp a répondu avec HTTP ${response.status}`;
+        this.logger.warn(`WhatsApp template delivery failed: ${errorCode} ${errorMessage}`);
+        return { success: false, errorCode, errorMessage };
+      }
+      return {
+        success: true,
+        messageId: data.messages?.[0]?.id,
+      };
     } catch (error) {
       this.logger.warn(`WhatsApp template delivery failed: ${error instanceof Error ? error.message : 'unknown error'}`);
-      return false;
+      return {
+        success: false,
+        errorCode: 'NETWORK_ERROR',
+        errorMessage: error instanceof Error ? error.message : 'Erreur réseau WhatsApp',
+      };
+    }
+  }
+
+  verifyWebhookSignature(headers: WhatsAppWebhookHeaders, rawBody?: Buffer): void {
+    const appSecret = this.config.get<string>('WHATSAPP_APP_SECRET')?.trim();
+    if (!appSecret) {
+      throw new UnauthorizedException('WHATSAPP_APP_SECRET requis pour vérifier les webhooks');
+    }
+    if (!rawBody?.length) {
+      throw new UnauthorizedException('Body brut indisponible pour vérifier le webhook WhatsApp');
+    }
+    const signature = headers['x-hub-signature-256']?.trim();
+    if (!signature?.startsWith('sha256=')) {
+      throw new UnauthorizedException('Signature WhatsApp absente');
+    }
+    const expected = createHmac('sha256', appSecret).update(rawBody).digest('hex');
+    const received = Buffer.from(signature.slice(7), 'hex');
+    const expectedBuffer = Buffer.from(expected, 'hex');
+    if (received.length !== expectedBuffer.length || !timingSafeEqual(received, expectedBuffer)) {
+      throw new UnauthorizedException('Signature WhatsApp invalide');
     }
   }
 

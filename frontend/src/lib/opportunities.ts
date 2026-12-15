@@ -80,7 +80,17 @@ export interface OpportunityDashboard extends OpportunityConfig {
   }[];
   deliveries: {
     counts: { status: string; count: number }[];
-    items: { id: string; opportunityId: string; channel: string; status: string; error: string | null }[];
+    items: {
+      id: string;
+      opportunityId: string;
+      channel: string;
+      status: string;
+      error: string | null;
+      providerMessageId: string | null;
+      providerStatus: 'sent' | 'delivered' | 'read' | 'failed' | null;
+      providerErrorCode: string | null;
+      createdAt: string;
+    }[];
   };
 }
 

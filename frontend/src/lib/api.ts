@@ -94,7 +94,12 @@ export const api = {
   reviewOpportunityMember: (id: string, memberId: string, accept: boolean) => post(`/opportunities/groups/${id}/members/${memberId}`, { accept }),
   closeOpportunityGroup: (id: string) => post(`/opportunities/groups/${id}/close`),
   leaveOpportunityGroup: (id: string) => post(`/opportunities/groups/${id}/leave`),
-  opportunityAdminDashboard: () => request<OpportunityDashboard>('/opportunities/admin/dashboard'),
+  opportunityAdminDashboard: (status?: string, period?: string) => {
+    const query = new URLSearchParams();
+    if (status) query.set('status', status);
+    if (period) query.set('period', period);
+    return request<OpportunityDashboard>(`/opportunities/admin/dashboard${query.size ? `?${query}` : ''}`);
+  },
   opportunityAdminNotices: (skip = 0) => request<{ items: Opportunity[]; total: number; take: number }>(`/opportunities/admin/notices?skip=${skip}`),
   collectOpportunities: () => post<{ id: string; status: string }>('/opportunities/admin/collect'),
   dispatchOpportunityAlerts: () => post<{ processed: number }>('/opportunities/admin/dispatch'),
