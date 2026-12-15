@@ -35,7 +35,7 @@ function PaymentCallbackContent() {
             ? MOBILE_MONEY_TEST_MODE ? 'Validation de test réussie. Aucun paiement réel n’a été encaissé.' : 'Votre abonnement est actif.'
             : subscription.status === 'failed'
               ? 'Le paiement de votre abonnement a échoué.'
-              : 'Votre paiement est encore en attente de confirmation MoMo.');
+              : 'Votre paiement est encore en attente de confirmation Notch Pay.');
           return;
         }
 

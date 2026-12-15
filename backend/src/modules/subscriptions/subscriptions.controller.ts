@@ -3,6 +3,7 @@ import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { Public } from '../auth/public.decorator.js';
 import { AdminPanelGuard } from '../auth/admin-panel.guard.js';
 import { MomoService, type MomoWebhookHeaders } from '../momo/momo.service.js';
+import { NotchPayService, type NotchPayWebhookHeaders } from '../payments/notchpay.service.js';
 import { SubscriptionsService } from './subscriptions.service.js';
 
 @Controller('subscriptions')
@@ -10,6 +11,7 @@ export class SubscriptionsController {
   constructor(
     private readonly subscriptionsService: SubscriptionsService,
     private readonly momoService: MomoService,
+    private readonly notchPayService: NotchPayService,
   ) {}
 
   /** Les tarifs sont publics : la page d'offres doit s'afficher sans compte. */
@@ -93,5 +95,16 @@ export class SubscriptionsController {
   ) {
     this.momoService.verifyWebhookSignature(headers, rawBody);
     return this.subscriptionsService.handleMomoWebhook(body);
+  }
+
+  @Public()
+  @Post('notchpay/webhook')
+  async notchPayWebhook(
+    @Body() body: Record<string, unknown>,
+    @Headers() headers: NotchPayWebhookHeaders,
+    @RawBody() rawBody?: Buffer,
+  ) {
+    this.notchPayService.verifyWebhookSignature(headers, rawBody);
+    return this.subscriptionsService.handleNotchPayWebhook(body);
   }
 }

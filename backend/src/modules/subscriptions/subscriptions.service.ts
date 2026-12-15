@@ -1,8 +1,10 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, MoreThan, IsNull, Repository } from 'typeorm';
+import { randomBytes } from 'node:crypto';
 import { AiImageGeneration, PromotionCode, PromotionRedemption, Subscription, SubscriptionPlan, User } from '../../entities/index.js';
 import { MomoService } from '../momo/momo.service.js';
+import { NotchPayService } from '../payments/notchpay.service.js';
 import { isDemoMode } from '../../demo-mode.js';
 
 /** Limites de l'offre gratuite, à ajuster après le pilote. */
@@ -42,6 +44,8 @@ export class SubscriptionsService {
     @Optional()
     @InjectRepository(AiImageGeneration)
     private aiImageGenerationRepository?: Repository<AiImageGeneration>,
+    @Optional()
+    private notchPayService?: NotchPayService,
   ) {}
 
   private readonly defaultPlans: Array<{
@@ -171,7 +175,7 @@ export class SubscriptionsService {
     return this.createSubscription(userId, planId, undefined, promotionCode.trim(), 'promotion_pilot');
   }
 
-  async createSubscription(userId: string, planId: string, payerPhone?: string, promotionCode?: string, provider: 'momo' | 'promotion_pilot' = 'momo'): Promise<Subscription & { redirectUrl?: string | null; discountPercent?: number; originalAmount?: number }> {
+  async createSubscription(userId: string, planId: string, payerPhone?: string, promotionCode?: string, provider: 'notchpay' | 'promotion_pilot' = 'notchpay'): Promise<Subscription & { redirectUrl?: string | null; discountPercent?: number; originalAmount?: number }> {
     return this.dataSource.transaction(async (manager) => {
       const plan = await manager.findOne(SubscriptionPlan, { where: { id: planId } });
       if (!plan || !plan.isActive) throw new NotFoundException('Plan introuvable ou inactif');
@@ -237,22 +241,48 @@ export class SubscriptionsService {
       }
 
       const normalizedPhone = this.normalizeMomoPhone(payerPhone);
+      const reference = `SUB-${subscription.id}-${randomBytes(8).toString('hex')}`;
 
-      const result = await this.momoService.initiateCollectionPayment({
-        orderId: `SUB-${subscription.id}`,
-        amount,
-        currency: 'XAF',
-        externalId: `SUB-${subscription.id}`,
-        payerPhone: normalizedPhone,
-        callbackUrl: this.momoService.getWebhookUrl('subscriptions/webhook'),
-        payerMessage: 'Abonnement ArtisanConnect',
-        payeeNote: `Abonnement ${plan.name}`,
-      });
+      let result: {
+        status: 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED';
+        reference?: string;
+        transactionId?: string;
+        authorizationUrl?: string;
+        referenceId?: string;
+        redirectUrl?: string;
+      };
+      if (this.notchPayService) {
+        result = await this.notchPayService.initializePayment({
+            amount,
+            reference,
+            method: 'momo',
+            customer: { phone: normalizedPhone },
+            description: `Abonnement ArtisanConnect ${plan.name}`,
+          });
+      } else {
+        result = await this.momoService.initiateCollectionPayment({
+            orderId: `SUB-${subscription.id}`,
+            amount,
+            currency: 'XAF',
+            externalId: `SUB-${subscription.id}`,
+            payerPhone: normalizedPhone,
+            callbackUrl: this.momoService.getWebhookUrl('subscriptions/webhook'),
+            payerMessage: 'Abonnement ArtisanConnect',
+            payeeNote: `Abonnement ${plan.name}`,
+          });
+      }
 
-      subscription.paymentReference = result.referenceId || `SUB-${subscription.id}`;
+      subscription.paymentReference = this.notchPayService
+        ? result.reference || reference
+        : result.referenceId || `SUB-${subscription.id}`;
+      subscription.paymentTransactionId = this.notchPayService
+        ? result.transactionId || null
+        : null;
+      subscription.paymentStatus = 'pending';
       if (result.status === 'SUCCESS') {
         subscription.status = 'active';
         subscription.lastPaymentAt = new Date();
+        subscription.paymentStatus = null;
         if (promo) {
           await manager.save(manager.create(PromotionRedemption, { promotionCodeId: promo.id, userId }));
           promo.usedCount += 1;
@@ -263,7 +293,13 @@ export class SubscriptionsService {
       }
 
       const savedSubscription = await manager.save(subscription);
-      return Object.assign(savedSubscription, { redirectUrl: result.redirectUrl || null, discountPercent, originalAmount });
+      return Object.assign(savedSubscription, {
+        redirectUrl: this.notchPayService
+          ? result.authorizationUrl || null
+          : result.redirectUrl || null,
+        discountPercent,
+        originalAmount,
+      });
     });
   }
 
@@ -432,10 +468,16 @@ export class SubscriptionsService {
       throw new BadRequestException('Cet abonnement pilote ne correspond pas à un paiement MoMo.');
     }
 
-    const result = await this.momoService.getPaymentStatus(subscription.paymentReference || `SUB-${subscription.id}`);
+    const result = this.notchPayService && subscription.paymentTransactionId
+      ? await this.notchPayService.getPaymentStatus(
+          subscription.paymentTransactionId,
+          subscription.paymentReference || `SUB-${subscription.id}`,
+        )
+      : await this.momoService.getPaymentStatus(subscription.paymentReference || `SUB-${subscription.id}`);
     if (result.status === 'SUCCESS') {
       subscription.status = 'active';
       subscription.lastPaymentAt = new Date();
+      subscription.paymentStatus = null;
       const durationDays = subscription.plan?.durationDays || 30;
       subscription.endDate = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000);
       subscription.nextPaymentAt = subscription.endDate;
@@ -448,6 +490,44 @@ export class SubscriptionsService {
     }
 
     return subscription;
+  }
+
+  async handleNotchPayWebhook(body: Record<string, unknown>): Promise<{ success: boolean; message: string }> {
+    const eventType = String(body.type || '').trim();
+    if (!['payment.complete', 'payment.failed', 'payment.canceled', 'payment.expired'].includes(eventType)) {
+      throw new BadRequestException('Événement webhook Notch Pay non pris en charge');
+    }
+    const data = body.data && typeof body.data === 'object'
+      ? body.data as Record<string, unknown>
+      : {};
+    const reference = String(data.merchant_reference || data.trxref || data.reference || '').trim();
+    if (!reference) throw new BadRequestException('Référence Notch Pay absente');
+    const subscription = await this.subscriptionRepository.findOne({ where: { paymentReference: reference } });
+    if (!subscription) return { success: false, message: 'Abonnement introuvable pour cette référence Notch Pay' };
+    if (subscription.provider === 'promotion_pilot') {
+      throw new BadRequestException('Un webhook Notch Pay ne peut pas modifier un abonnement pilote.');
+    }
+    if (!this.notchPayService || !subscription.paymentTransactionId) {
+      throw new BadRequestException('Transaction Notch Pay introuvable');
+    }
+    const result = await this.notchPayService.getPaymentStatus(
+      subscription.paymentTransactionId,
+      reference,
+    );
+    if (result.status === 'SUCCESS') {
+      subscription.status = 'active';
+      subscription.lastPaymentAt = new Date();
+      subscription.paymentStatus = null;
+      subscription.nextPaymentAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+      await this.subscriptionRepository.save(subscription);
+      return { success: true, message: 'Abonnement activé' };
+    }
+    if (result.status === 'FAILED') {
+      subscription.status = 'failed';
+      await this.subscriptionRepository.save(subscription);
+      return { success: true, message: 'Abonnement rejeté' };
+    }
+    return { success: true, message: 'Webhook abonnement reçu' };
   }
 
   async handleMomoWebhook(body: Record<string, unknown>): Promise<{ success: boolean; message: string }> {

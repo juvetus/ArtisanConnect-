@@ -41,6 +41,9 @@ export class Subscription {
   @Column({ type: 'varchar', nullable: true })
   paymentReference: string | null;
 
+  @Column({ type: 'varchar', nullable: true })
+  paymentTransactionId: string | null;
+
   @Column({ default: 'momo' })
   provider: string;
 

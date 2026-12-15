@@ -160,7 +160,7 @@ function PaymentPageContent() {
 
         <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50 p-6 shadow-sm">
           <p className="text-sm font-medium text-amber-700 uppercase tracking-[0.18em]">{promotionPilotEnabled ? 'Phase pilote' : MOBILE_MONEY_TEST_MODE ? 'Mode test' : 'Paiement'}</p>
-          <h3 className="mt-3 text-2xl font-semibold text-stone-900">{promotionPilotEnabled ? 'Activer avec un code promotionnel' : 'Payer avec MoMo'}</h3>
+          <h3 className="mt-3 text-2xl font-semibold text-stone-900">{promotionPilotEnabled ? 'Activer avec un code promotionnel' : 'Payer avec Notch Pay'}</h3>
           {promotionPilotEnabled && <p className="mt-2 text-sm text-stone-700">Un code valide active immédiatement le plan. Le montant restant après remise est enregistré comme paiement en attente, à régler en espèces auprès de l’équipe ArtisanConnect.</p>}
           <p role="note" className={`mt-2 rounded-md border p-3 text-sm ${MOBILE_MONEY_ENABLED ? 'border-amber-200 bg-amber-50 text-amber-950' : 'border-stone-200 bg-stone-100 text-stone-600'}`}>
             {!MOBILE_MONEY_ENABLED ? 'Paiement mobile bientôt disponible.' : MOBILE_MONEY_TEST_MODE ? 'Sandbox/mock : aucune somme réelle ne sera encaissée. N’effectuez pas de transfert réel à la suite de ce test.' : 'Suivez les instructions de paiement et vérifiez la confirmation avant de considérer la transaction comme réglée.'}
@@ -203,7 +203,7 @@ function PaymentPageContent() {
             disabled={!MOBILE_MONEY_ENABLED || loading || success || !selectedPlanId}
             className="mt-6 w-full rounded-md bg-amber-700 px-4 py-3 text-sm font-medium text-white hover:bg-amber-800 disabled:cursor-not-allowed disabled:bg-stone-400 disabled:text-stone-100 transition"
           >
-            {!MOBILE_MONEY_ENABLED ? 'Bientôt disponible' : loading ? 'Traitement...' : 'Payer avec MoMo'}
+            {!MOBILE_MONEY_ENABLED ? 'Bientôt disponible' : loading ? 'Traitement...' : 'Payer avec Notch Pay'}
           </button>
 
           {success && (

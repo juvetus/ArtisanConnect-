@@ -62,9 +62,30 @@ describe('SubscriptionsService', () => {
       transaction: vi.fn(async (callback: (manager: EntityManager) => unknown) => callback(manager as unknown as EntityManager)),
     } as unknown as DataSource;
     const momo = { initiateCollectionPayment: vi.fn().mockResolvedValue({ status: 'SUCCESS' }), getPaymentStatus: vi.fn(), getWebhookUrl: vi.fn(), handleWebhook: vi.fn() };
-    const repository = { findOne: vi.fn(), find: vi.fn(), save: vi.fn() };
-    const service = new SubscriptionsService(repository as unknown as Repository<Subscription>, {} as Repository<SubscriptionPlan>, dataSource, momo as unknown as MomoService);
-    return { service, manager, momo, promo, repository };
+    const notchPay = {
+      initializePayment: vi.fn().mockResolvedValue({
+        reference: 'SUB-sub-1-test',
+        transactionId: 'trx.test_sub-1',
+        status: 'PENDING',
+        authorizationUrl: 'https://pay.notchpay.co/test.sub-1',
+      }),
+      getPaymentStatus: vi.fn(),
+    };
+    const repository = {
+      findOne: vi.fn(),
+      find: vi.fn(),
+      save: vi.fn(async (data: object) => data),
+    };
+    const service = new SubscriptionsService(
+      repository as unknown as Repository<Subscription>,
+      {} as Repository<SubscriptionPlan>,
+      dataSource,
+      momo as unknown as MomoService,
+      undefined,
+      undefined,
+      notchPay as never,
+    );
+    return { service, manager, momo, notchPay, promo, repository };
   }
 
   describe('Pilot promotion activation', () => {
@@ -142,11 +163,48 @@ describe('SubscriptionsService', () => {
       expect(repository.save).not.toHaveBeenCalled();
     });
 
-    it('preserves MoMo path and charges discounted amount', async () => {
-      const { service, momo } = pilotFixture();
+    it('uses Notch Pay and charges the discounted amount', async () => {
+      const { service, notchPay, momo } = pilotFixture();
       const result = await service.createSubscription('artisan-1', 'plan-1', '237699000000', 'PILOTE2026');
-      expect(result).toMatchObject({ status: 'active', provider: 'momo', amount: 8000 });
-      expect(momo.initiateCollectionPayment).toHaveBeenCalledWith(expect.objectContaining({ amount: 8000, payerPhone: '237699000000' }));
+      expect(result).toMatchObject({
+        status: 'pending',
+        provider: 'notchpay',
+        amount: 8000,
+        paymentReference: 'SUB-sub-1-test',
+        paymentTransactionId: 'trx.test_sub-1',
+        paymentStatus: 'pending',
+        redirectUrl: 'https://pay.notchpay.co/test.sub-1',
+      });
+      expect(notchPay.initializePayment).toHaveBeenCalledWith(expect.objectContaining({
+        amount: 8000,
+        method: 'momo',
+        customer: { phone: '237699000000' },
+      }));
+      expect(momo.initiateCollectionPayment).not.toHaveBeenCalled();
+    });
+
+    it('confirms a Notch Pay subscription by transaction reference', async () => {
+      const { service, repository, notchPay } = pilotFixture();
+      repository.findOne.mockResolvedValue({
+        id: 'sub-1',
+        userId: 'artisan-1',
+        provider: 'notchpay',
+        status: 'pending',
+        paymentReference: 'SUB-sub-1-test',
+        paymentTransactionId: 'trx.test_sub-1',
+        plan: { durationDays: 30 },
+      });
+      notchPay.getPaymentStatus.mockResolvedValue({
+        reference: 'SUB-sub-1-test',
+        transactionId: 'trx.test_sub-1',
+        status: 'SUCCESS',
+      });
+
+      await expect(service.confirmMomoPayment('artisan-1', 'SUB-sub-1-test')).resolves.toMatchObject({
+        status: 'active',
+        paymentStatus: null,
+      });
+      expect(notchPay.getPaymentStatus).toHaveBeenCalledWith('trx.test_sub-1', 'SUB-sub-1-test');
     });
 
     it('exposes outstanding balance while keeping the active plan entitlement', async () => {
