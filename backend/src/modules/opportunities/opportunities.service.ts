@@ -9,6 +9,7 @@ import { Notification } from '../../entities/notification.entity.js';
 import { Opportunity, OpportunityGroup, OpportunityGroupMember, OpportunityPreference, OpportunityWatchRun } from '../../entities/opportunity.entity.js';
 import { isFormalized, normalizeAiTrades, OPPORTUNITY_TRADES, parseDeadline, requiredText, validSourceUrl, validateTrades } from './opportunity-policy.js';
 import { AUTOMATIC_SOURCE_KEYS, collectSource, WATCH_SOURCES } from './opportunity-sources.js';
+import { buildOpportunityFingerprint, shouldAlertRepeatedFailure } from './opportunity-dedup.js';
 
 @Injectable()
 export class OpportunitiesService {
@@ -60,7 +61,16 @@ export class OpportunitiesService {
       this.opportunities.countBy({ status: 'draft' }),
       this.opportunities.countBy({ status: 'published' }),
     ]);
-    return { ...this.configuration(), runs, drafts, published };
+    const latestCollection = runs.find((run) => run.source !== 'all');
+    const lastSuccessful = runs.find((run) => run.source !== 'all' && run.status === 'completed');
+    return {
+      ...this.configuration(),
+      runs,
+      drafts,
+      published,
+      lastCollectionStatus: latestCollection?.status ?? null,
+      lastSuccessfulAt: lastSuccessful?.finishedAt ?? null,
+    };
   }
 
   async collect() {
@@ -79,11 +89,17 @@ export class OpportunitiesService {
           const notices = await collectSource(source);
           run.fetched = notices.length;
           for (const notice of notices) {
-            if (notice.deadline && notice.deadline.getTime() <= Date.now()) continue;
-            const inserted = await this.opportunities.createQueryBuilder().insert().values(notice)
+            if (notice.deadline && notice.deadline.getTime() <= Date.now()) {
+              run.expiredCount++;
+              continue;
+            }
+            const inserted = await this.opportunities.createQueryBuilder().insert()
+              .values({ ...notice, fingerprint: buildOpportunityFingerprint(notice) })
               .orIgnore().returning('id').execute();
             if (inserted.raw.length) {
               run.imported++;
+            } else {
+              run.duplicateCount++;
             }
           }
           run.status = 'completed';
@@ -93,13 +109,40 @@ export class OpportunitiesService {
           this.logger.error(`Collecte ${source} : ${run.error}`);
         }
         run.finishedAt = new Date();
-        results.push(await this.runs.save(run));
+        const saved = await this.runs.save(run);
+        if (saved.status === 'failed') await this.notifyRepeatedFailure(source, saved);
+        results.push(saved);
       }
       return results;
     } finally {
       if (locked) await runner.query('SELECT pg_advisory_unlock(176130001)');
       await runner.release();
     }
+  }
+
+  private async notifyRepeatedFailure(source: string, run: OpportunityWatchRun) {
+    const recent = await this.runs.find({
+      where: { source },
+      order: { createdAt: 'DESC' },
+      take: 4,
+    });
+    if (!shouldAlertRepeatedFailure(recent)) return;
+
+    const relatedId = `opportunity-watch:${source}:${run.id}`;
+    const notifications = this.db.getRepository(Notification);
+    if (await notifications.existsBy({ relatedId })) return;
+    const admins = await this.db.getRepository(User).find({
+      where: { role: 'admin', isActive: true },
+    });
+    if (!admins.length) return;
+    await notifications.save(admins.map((admin) => notifications.create({
+      recipientId: admin.id,
+      type: 'general',
+      title: `Collecte ${source} en échec`,
+      content: `La source ${source} a échoué trois collectes consécutives. Vérifiez le journal avant toute nouvelle collecte.`,
+      link: '/admin/opportunities',
+      relatedId,
+    })));
   }
 
   async queueCollection() {

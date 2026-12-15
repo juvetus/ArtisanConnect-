@@ -97,7 +97,7 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
   it('persists collection jobs, prevents duplicate queues and deduplicates imported notices', async () => {
     const collect = vi.spyOn(sources, 'collectSource').mockImplementation(async (source) => [{
       source, externalId: 'ref', sourceUrl: `https://${{ armp: 'armp.cm', ungm: 'www.ungm.org', sangobids: 'sangobids.com' }[source]}/notice`,
-      title: 'Mobilier test', organization: 'Commune', location: 'Centre', reference: 'TEST', deadline: null,
+      title: 'Mobilier test', organization: 'Commune', location: 'Centre', reference: source.toUpperCase(), deadline: null,
     }]);
     const job = await service.queueCollection();
     expect(job.status).toBe('queued');

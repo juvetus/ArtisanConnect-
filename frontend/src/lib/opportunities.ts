@@ -52,7 +52,20 @@ export interface OpportunityConfig {
 export interface OpportunityDashboard extends OpportunityConfig {
   drafts: number;
   published: number;
-  runs: { id: string; source: string; status: string; fetched: number; imported: number; error: string | null; createdAt: string }[];
+  lastCollectionStatus: string | null;
+  lastSuccessfulAt: string | null;
+  runs: {
+    id: string;
+    source: string;
+    status: string;
+    fetched: number;
+    imported: number;
+    duplicateCount: number;
+    expiredCount: number;
+    error: string | null;
+    createdAt: string;
+    finishedAt: string | null;
+  }[];
   deliveries: {
     counts: { status: string; count: number }[];
     items: { id: string; opportunityId: string; channel: string; status: string; error: string | null }[];

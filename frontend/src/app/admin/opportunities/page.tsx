@@ -99,6 +99,13 @@ export default function AdminOpportunitiesPage() {
           <h2 className="text-xl font-semibold">{en ? 'Sources & monitoring' : 'Sources et suivi'}</h2>
           <p className="text-sm">{en ? 'Daily collection at 06:00 (Cameroon)' : 'Collecte quotidienne à 06 h (Cameroun)'} : <strong>{dashboard.scheduled ? (en ? 'Enabled' : 'Activée') : (en ? 'Disabled — set OPPORTUNITY_WATCH_ENABLED=true' : 'Désactivée — définir OPPORTUNITY_WATCH_ENABLED=true')}</strong></p>
           <p className="text-sm text-stone-600">{en ? 'Only sources marked “Automatic collection” are fetched. Other links require manual review; missing URLs are not invented. Coverage is not exhaustive.' : 'Seules les sources marquées « Collecte automatique » sont interrogées. Les autres liens nécessitent une consultation manuelle ; les URL manquantes ne sont pas inventées. La couverture n’est pas exhaustive.'}</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="rounded-md bg-stone-50 p-3"><p className="text-xs text-stone-500">{en ? 'Latest collection' : 'Dernière collecte'}</p><p className="mt-1 font-semibold">{dashboard.lastCollectionStatus ?? (en ? 'No run' : 'Aucune collecte')}</p></div>
+            <div className="rounded-md bg-stone-50 p-3"><p className="text-xs text-stone-500">{en ? 'Last success' : 'Dernier succès'}</p><p className="mt-1 font-semibold">{dashboard.lastSuccessfulAt ? opportunityDate(dashboard.lastSuccessfulAt, language) : (en ? 'Never' : 'Jamais')}</p></div>
+            <div className="rounded-md bg-stone-50 p-3"><p className="text-xs text-stone-500">{en ? 'Duplicates ignored' : 'Doublons ignorés'}</p><p className="mt-1 font-semibold">{dashboard.runs.reduce((sum, run) => sum + (run.duplicateCount ?? 0), 0)}</p></div>
+            <div className="rounded-md bg-stone-50 p-3"><p className="text-xs text-stone-500">{en ? 'Expired notices' : 'Avis expirés'}</p><p className="mt-1 font-semibold">{dashboard.runs.reduce((sum, run) => sum + (run.expiredCount ?? 0), 0)}</p></div>
+            <div className="rounded-md bg-stone-50 p-3"><p className="text-xs text-stone-500">{en ? 'Failed runs' : 'Collectes en échec'}</p><p className="mt-1 font-semibold">{dashboard.runs.filter((run) => run.status === 'failed').length}</p></div>
+          </div>
           {sourceGroups.map(([group, fr, english]) => <details key={group} open={group === 'public' || group === 'aggregator'} className="rounded-md border border-stone-200 p-3">
             <summary className="cursor-pointer font-semibold">{en ? english : fr} ({dashboard.sources.filter((source) => source.group === group).length})</summary>
             <ul className="mt-3 space-y-3 text-sm">{dashboard.sources.filter((source) => source.group === group).map((source) => <li key={source.key}>
@@ -111,7 +118,7 @@ export default function AdminOpportunitiesPage() {
         </section>
         <details className="rounded-lg border border-stone-200 bg-white p-5"><summary className="cursor-pointer font-semibold">{en ? 'Collection and delivery logs' : 'Journaux des collectes et des alertes'}</summary><div className="mt-4 space-y-3 text-sm">
           {!dashboard.runs.length && <p>{en ? 'No collection run yet.' : 'Aucune collecte effectuée.'}</p>}
-          {dashboard.runs.map((run) => <p key={run.id}><strong>{run.source}</strong> · {opportunityDate(run.createdAt, language)} · {run.status} · {run.fetched} {en ? 'found' : 'trouvés'} / {run.imported} {en ? 'imported' : 'importés'}{run.error && <span className="block text-red-700">{run.error}</span>}</p>)}
+          {dashboard.runs.map((run) => <p key={run.id}><strong>{run.source}</strong> · {opportunityDate(run.createdAt, language)} · {run.status} · {run.fetched} {en ? 'found' : 'trouvés'} / {run.imported} {en ? 'imported' : 'importés'} · {run.duplicateCount ?? 0} {en ? 'duplicates' : 'doublons'} · {run.expiredCount ?? 0} {en ? 'expired' : 'expirés'}{run.error && <span className="block text-red-700">{run.error}</span>}</p>)}
           <h3 className="border-t pt-3 font-semibold">{en ? 'Alerts' : 'Alertes'}</h3>
           <p>{dashboard.deliveries.counts.map((row) => `${row.status} : ${row.count}`).join(' · ') || (en ? 'No delivery yet' : 'Aucun envoi')}</p>
           {dashboard.deliveries.items.filter((item) => item.error).map((item) => <p key={item.id} className="text-red-700">{item.channel} · {item.status} : {item.error}</p>)}

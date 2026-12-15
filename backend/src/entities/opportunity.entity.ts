@@ -4,6 +4,7 @@ import { User } from './user.entity.js';
 
 @Entity('opportunities')
 @Index(['source', 'externalId'], { unique: true })
+@Index(['fingerprint'], { unique: true })
 export class Opportunity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -28,6 +29,9 @@ export class Opportunity {
 
   @Column({ default: '' })
   reference: string;
+
+  @Column({ type: 'varchar', nullable: true })
+  fingerprint: string | null;
 
   @Column({ type: 'timestamptz', nullable: true })
   deadline: Date | null;
@@ -76,6 +80,12 @@ export class OpportunityWatchRun {
 
   @Column({ default: 0 })
   imported: number;
+
+  @Column({ default: 0 })
+  duplicateCount: number;
+
+  @Column({ default: 0 })
+  expiredCount: number;
 
   @Column({ type: 'text', nullable: true })
   error: string | null;
