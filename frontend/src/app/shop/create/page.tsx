@@ -1,7 +1,6 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { startTransition, useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
@@ -47,8 +46,11 @@ export default function CreateShopPage() {
   const [deliveryMethods, setDeliveryMethods] = useState<('workshop' | 'home' | 'carrier')[]>(['workshop', 'home']);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const { data: formalizationRecord } = useSWR(user?.role === 'artisan' ? ['my-formalization', user.id] : null, api.myFormalization);
-  const formalizationDocumentUrls = parseFormalizationDocumentUrls(formalizationRecord?.documentsUrl);
+  const [formalizationDocumentUrls, setFormalizationDocumentUrls] = useState<string[]>([]);
+  const [uploadingDocuments, setUploadingDocuments] = useState(false);
+  const { mutate: mutateFormalization } = useSWR(user?.role === 'artisan' ? ['my-formalization', user.id] : null, api.myFormalization, {
+    onSuccess: (record) => setFormalizationDocumentUrls(parseFormalizationDocumentUrls(record?.documentsUrl)),
+  });
 
   useEffect(() => () => { locationRequest.current += 1; }, []);
 
@@ -119,6 +121,37 @@ export default function CreateShopPage() {
     } catch {
       setLocating(false);
       setLocationError(t('shop_location_unavailable'));
+    }
+  };
+
+  const saveFormalizationDocuments = async (urls: string[]) => {
+    setUploadingDocuments(true);
+    setError('');
+    try {
+      await api.updateMyFormalizationDocuments(urls);
+      setFormalizationDocumentUrls(urls);
+      await mutateFormalization();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Impossible d’enregistrer les pièces de formalisation.');
+    } finally {
+      setUploadingDocuments(false);
+    }
+  };
+
+  const uploadFormalizationDocuments = async (files: File[]) => {
+    if (!files.length) return;
+    if (files.length + formalizationDocumentUrls.length > 5) {
+      setError(language === 'en' ? 'A maximum of 5 formalization documents is allowed.' : 'Vous pouvez ajouter au maximum 5 pièces de formalisation.');
+      return;
+    }
+    setUploadingDocuments(true);
+    setError('');
+    try {
+      const result = await api.uploadFormalizationDocuments(files);
+      await saveFormalizationDocuments([...formalizationDocumentUrls, ...result.documentUrls]);
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : 'Impossible de téléverser les pièces.');
+      setUploadingDocuments(false);
     }
   };
 
@@ -248,22 +281,26 @@ export default function CreateShopPage() {
           <details className="rounded-md border border-stone-200 p-3">
             <summary className="cursor-pointer text-sm font-medium text-stone-700">{t('create_shop_add_documents')} <span className="font-normal text-stone-500">({t('create_shop_optional')})</span></summary>
             <p className="mt-2 text-xs text-stone-500">{t('create_shop_documents_help')}</p>
-            {formalizationDocumentUrls.length ? (
-              <div className="mt-3 space-y-2">
-                <p className="text-sm font-medium">{language === 'en' ? 'Formalization documents already on your profile' : 'Pièces de formalisation déjà présentes sur votre profil'}</p>
-                {formalizationDocumentUrls.map((url, index) => (
-                  <a key={url} href={url} target="_blank" rel="noreferrer" className="block truncate rounded-md bg-stone-50 px-3 py-2 text-sm text-amber-800 underline">
+            <div className="mt-3 space-y-3">
+              {formalizationDocumentUrls.map((url, index) => (
+                <div key={url} className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-stone-50 px-3 py-2">
+                  <a href={url} target="_blank" rel="noreferrer" className="truncate text-sm text-amber-800 underline">
                     {language === 'en' ? 'Formalization document' : 'Pièce de formalisation'} {index + 1}
                   </a>
-                ))}
-                <p className="text-xs text-stone-500">{language === 'en' ? 'These documents are optional and will be reused when creating the shop.' : 'Ces pièces sont facultatives et seront réutilisées lors de la création de la boutique.'}</p>
-              </div>
-            ) : (
-              <div className="mt-3 space-y-2">
-                <p className="text-xs text-stone-500">{language === 'en' ? 'No formalization document yet. Add or replace documents from your profile.' : 'Aucune pièce de formalisation pour le moment. Ajoutez-les ou remplacez-les depuis votre profil.'}</p>
-                <Link href="/profile" className="text-sm font-medium text-amber-800 underline">{language === 'en' ? 'Manage formalization documents' : 'Gérer les pièces de formalisation'}</Link>
-              </div>
-            )}
+                  <button type="button" disabled={uploadingDocuments} onClick={() => void saveFormalizationDocuments(formalizationDocumentUrls.filter((_, itemIndex) => itemIndex !== index))} className="text-xs text-red-700 disabled:opacity-50">
+                    {language === 'en' ? 'Remove' : 'Supprimer'}
+                  </button>
+                </div>
+              ))}
+              {!formalizationDocumentUrls.length ? <p className="text-xs text-stone-500">{language === 'en' ? 'No formalization document yet.' : 'Aucune pièce de formalisation pour le moment.'}</p> : null}
+              {formalizationDocumentUrls.length < 5 ? (
+                <label className="inline-block cursor-pointer rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+                  {uploadingDocuments ? (language === 'en' ? 'Uploading…' : 'Téléversement…') : (language === 'en' ? 'Add documents' : 'Ajouter des pièces')}
+                  <input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" disabled={uploadingDocuments} onChange={(event) => { void uploadFormalizationDocuments(Array.from(event.target.files ?? [])); event.target.value = ''; }} className="sr-only" />
+                </label>
+              ) : null}
+              <p className="text-xs text-stone-500">{language === 'en' ? 'Optional. Up to 5 files. Documents are saved to your formalization profile and reused by the shop.' : 'Facultatif. Jusqu’à 5 fichiers. Les pièces sont enregistrées dans votre dossier de formalisation et réutilisées pour la boutique.'}</p>
+            </div>
           </details>
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex gap-3">
@@ -276,7 +313,7 @@ export default function CreateShopPage() {
             </button>
             <button
               type="button"
-              disabled={!hasPaymentNumbers}
+              disabled={!hasPaymentNumbers || uploadingDocuments}
               onClick={() => setStep(3)}
               className="flex-1 rounded-md bg-amber-700 py-2 font-medium text-white hover:bg-amber-800 disabled:opacity-60"
             >
