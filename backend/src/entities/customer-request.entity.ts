@@ -29,6 +29,9 @@ export class CustomerRequest {
   city: string;
 
   @Column({ type: 'varchar', nullable: true })
+  district: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
   neighborhood: string | null;
 
   @Column({ type: 'text' })

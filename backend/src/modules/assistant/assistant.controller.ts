@@ -28,12 +28,13 @@ export class AssistantController {
   }
 
   @Post('suggest-client-request')
-  suggestClientRequest(@CurrentUser() user: AuthUser, @Body() body: { description: string; category?: string; city?: string; neighborhood?: string; budgetMin?: number; budgetMax?: number; requestType?: 'personal' | 'business'; organizationName?: string; requestedQuantity?: number; language?: 'fr' | 'en' }) {
+  suggestClientRequest(@CurrentUser() user: AuthUser, @Body() body: { description: string; category?: string; city?: string; district?: string; neighborhood?: string; budgetMin?: number; budgetMax?: number; requestType?: 'personal' | 'business'; organizationName?: string; requestedQuantity?: number; language?: 'fr' | 'en' }) {
     if (user.role !== 'client') throw new BadRequestException('La suggestion pour décrire un besoin est réservée aux clients. Les artisans peuvent préparer une réponse depuis Opportunités.');
     if (!body.description?.trim()) throw new BadRequestException('Saisissez une première description pour obtenir une suggestion');
     const context = [
       body.category ? `Métier : ${body.category}` : '',
       body.city ? `Ville : ${body.city}` : '',
+      body.district ? `Arrondissement : ${body.district}` : '',
       body.neighborhood ? `Quartier : ${body.neighborhood}` : '',
       body.budgetMin !== undefined || body.budgetMax !== undefined ? `Budget communiqué : ${body.budgetMin ?? 0} à ${body.budgetMax ?? 'non précisé'} FCFA` : '',
       body.requestType === 'business' ? 'Type : demande professionnelle B2B' : '',

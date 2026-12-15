@@ -229,12 +229,21 @@ describe('CustomerRequestsService', () => {
     const result = await service.create('client-1', {
       category: 'menuiserie',
       city: 'Douala',
+      district: 'Douala IV',
+      neighborhood: 'Bonamoussadi',
       description: 'Je cherche une cuisine sur mesure avec installation complète.',
       budgetMin: 200000,
       budgetMax: 500000,
     });
 
-    expect(requests.create).toHaveBeenCalledWith(expect.objectContaining({ clientId: 'client-1', status: 'new', category: 'menuiserie', city: 'Douala' }));
+    expect(requests.create).toHaveBeenCalledWith(expect.objectContaining({
+      clientId: 'client-1',
+      status: 'new',
+      category: 'menuiserie',
+      city: 'Douala',
+      district: 'Douala IV',
+      neighborhood: 'Bonamoussadi',
+    }));
     expect(notifications.notify).toHaveBeenCalledTimes(1);
     expect(notifications.notify).toHaveBeenCalledWith(expect.objectContaining({
       recipientId: 'artisan-menuisier',

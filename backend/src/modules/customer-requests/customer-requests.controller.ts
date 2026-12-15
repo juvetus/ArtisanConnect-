@@ -12,7 +12,7 @@ export class CustomerRequestsController {
   constructor(private readonly service: CustomerRequestsService) {}
 
   @Post()
-  create(@CurrentUser() user: AuthUser, @Body() body: { category: string; city: string; neighborhood?: string; description: string; budgetMin?: number; budgetMax?: number; requestedDate?: string; contactPreference?: 'platform' | 'whatsapp' | 'both'; contactPhone?: string; requestType?: 'personal' | 'business'; organizationName?: string; requestedQuantity?: number }) {
+  create(@CurrentUser() user: AuthUser, @Body() body: { category: string; city: string; district?: string; neighborhood?: string; description: string; budgetMin?: number; budgetMax?: number; requestedDate?: string; contactPreference?: 'platform' | 'whatsapp' | 'both'; contactPhone?: string; requestType?: 'personal' | 'business'; organizationName?: string; requestedQuantity?: number }) {
     if (user.role !== 'client') {
       throw new ForbiddenException('La publication d’une demande est réservée aux clients. Les artisans peuvent répondre aux demandes depuis la page Opportunités.');
     }

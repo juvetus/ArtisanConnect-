@@ -5,6 +5,8 @@ import type { ContactPreference, CustomerRequestType } from '../../entities/cust
 export type QualificationAgentInput = {
   category?: string;
   city?: string;
+  district?: string;
+  neighborhood?: string;
   description?: string;
   budgetMin?: number;
   budgetMax?: number;
@@ -142,6 +144,8 @@ export class QualificationAgentService {
   async qualify(clientId: string, input: QualificationAgentInput) {
     const category = input.category?.trim() || inferCategory(input.description ?? '');
     const city = input.city?.trim();
+    const district = input.district?.trim();
+    const neighborhood = input.neighborhood?.trim();
     const description = input.description?.trim();
     const missingFields: string[] = [];
     if (!category) missingFields.push('category');
@@ -167,6 +171,8 @@ export class QualificationAgentService {
     const request = await this.customerRequests.create(clientId, {
       category,
       city,
+      district,
+      neighborhood,
       description,
       budgetMin: input.budgetMin,
       budgetMax: input.budgetMax,
@@ -180,7 +186,7 @@ export class QualificationAgentService {
     return {
       status: 'ready' as const,
       request,
-      qualification: { category, city, description },
+      qualification: { category, city, district, neighborhood, description },
     };
   }
 }
