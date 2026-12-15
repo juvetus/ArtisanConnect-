@@ -15,7 +15,7 @@ import { ModerationAdmin } from '@/components/ModerationAdmin';
 import { AnalyticsFunnel } from '@/components/AnalyticsFunnel';
 import { AiTextSuggestion } from '@/components/AiTextSuggestion';
 import { parseFormalizationDocumentUrls } from '@/lib/formalization';
-import type { AdminStats, AdminSubscription, ArtisanFormalization, Listing, Order, Role, Service, Shop, User } from '@/lib/types';
+import type { AdminStats, AdminSubscription, ArtisanFormalization, Listing, Order, PartnershipRequest, Role, Service, Shop, User } from '@/lib/types';
 
 interface ServiceDashboardStats {
   stats: {
@@ -64,7 +64,7 @@ export default function AdminPage() {
   const { language } = useLanguage();
   const english = language === 'en';
   const router = useRouter();
-  const [view, setView] = useState<'overview' | 'users' | 'listings' | 'shops' | 'formalizations' | 'orders' | 'subscriptions' | 'moderation' | 'analytics'>('overview');
+  const [view, setView] = useState<'overview' | 'users' | 'listings' | 'shops' | 'formalizations' | 'partnerships' | 'orders' | 'subscriptions' | 'moderation' | 'analytics'>('overview');
   const [actionError, setActionError] = useState('');
   const [usersPage, setUsersPage] = useState(0);
   const [listingsPage, setListingsPage] = useState(0);
@@ -89,18 +89,19 @@ export default function AdminPage() {
   const { data, isLoading, mutate } = useSWR(
     user && ['admin', 'editor', 'viewer'].includes(user.role) ? ['admin-console', user.id] : null,
     async () => {
-      const [overview, users, listings, shops, formalizations, adminOrders, adminSubscriptions, adminPromotionCodes, serviceDashboard] = await Promise.all([
+      const [overview, users, listings, shops, formalizations, partnershipRequests, adminOrders, adminSubscriptions, adminPromotionCodes, serviceDashboard] = await Promise.all([
         api.adminOverview(),
         user?.role === 'admin' ? api.adminUsers() : Promise.resolve([] as User[]),
         api.adminListings(),
         api.adminShops(),
         user?.role !== 'viewer' ? api.adminFormalizations() : Promise.resolve([] as ArtisanFormalization[]),
+        user?.role !== 'viewer' ? api.adminPartnershipRequests() : Promise.resolve([] as PartnershipRequest[]),
         api.adminOrders(),
         api.adminSubscriptions(),
         user?.role === 'admin' ? api.adminPromotionCodes() : Promise.resolve([]),
         api.getServiceDashboardStats(),
       ]);
-      return { overview, users, listings, shops, formalizations, adminOrders, adminSubscriptions, adminPromotionCodes, serviceDashboard: serviceDashboard as ServiceDashboardStats };
+      return { overview, users, listings, shops, formalizations, partnershipRequests, adminOrders, adminSubscriptions, adminPromotionCodes, serviceDashboard: serviceDashboard as ServiceDashboardStats };
     },
   );
 
@@ -203,6 +204,7 @@ export default function AdminPage() {
             ['overview', english ? 'Summary' : 'Synthèse'],
             ...(user.role !== 'viewer' ? [['shops', english ? 'Shops' : 'Boutiques']] : []),
             ...(user.role !== 'viewer' ? [['formalizations', english ? 'Formalization' : 'Formalisations']] : []),
+            ...(user.role !== 'viewer' ? [['partnerships', english ? 'Partnership requests' : 'Demandes de partenariat']] : []),
             ...(user.role === 'admin' ? [['service-validation', english ? 'Validate services' : 'Valider services']] : []),
             ...(user.role === 'admin' ? [['users', english ? 'Users' : 'Utilisateurs']] : []),
             ...(user.role !== 'viewer' ? [['listings', english ? 'Listings' : 'Annonces']] : []),
@@ -417,6 +419,34 @@ export default function AdminPage() {
           )}
         </section>
       )}
+
+      {view === 'partnerships' && (
+            <section className="space-y-4 rounded-lg border border-stone-200 bg-white p-5">
+              <div>
+                <h2 className="text-xl font-semibold text-stone-900">{english ? 'Partnership requests' : 'Demandes de partenariat'} ({data.partnershipRequests.length})</h2>
+                <p className="mt-1 text-sm text-stone-600">{english ? 'Review institutions requesting a partnership with ArtisanConnect.' : 'Examiner les institutions demandant un partenariat avec ArtisanConnect.'}</p>
+              </div>
+              {!data.partnershipRequests.length ? <p className="rounded-md bg-stone-50 p-4 text-sm text-stone-600">{english ? 'No partnership request yet.' : 'Aucune demande de partenariat pour le moment.'}</p> : data.partnershipRequests.map((request) => (
+                <article key={request.id} className="space-y-3 rounded-md border border-stone-200 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold text-stone-900">{request.organizationName}</h3>
+                      <p className="text-sm text-stone-600">{request.contactName} · {request.email}{request.phone ? ` · ${request.phone}` : ''}</p>
+                      <p className="text-sm text-stone-600">{[request.city, request.district].filter(Boolean).join(' · ') || (english ? 'Location not provided' : 'Localisation non renseignée')}</p>
+                    </div>
+                    <span className="rounded-full bg-stone-100 px-3 py-1 text-xs">{request.status}</span>
+                  </div>
+                  <p className="whitespace-pre-wrap text-sm text-stone-700">{request.message}</p>
+                  {request.adminNotes ? <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">{english ? 'Admin notes' : 'Notes administratives'} : {request.adminNotes}</p> : null}
+                  <div className="flex flex-wrap gap-2">
+                    {request.status !== 'in_review' && <button type="button" onClick={() => void runAdminAction(() => api.adminReviewPartnershipRequest(request.id, 'in_review'))} className="rounded-md border border-amber-300 px-3 py-2 text-sm text-amber-800">{english ? 'Mark under review' : 'Mettre en examen'}</button>}
+                    {request.status !== 'approved' && <button type="button" onClick={() => void runAdminAction(() => api.adminReviewPartnershipRequest(request.id, 'approved'))} className="rounded-md bg-green-700 px-3 py-2 text-sm text-white">{english ? 'Approve request' : 'Approuver la demande'}</button>}
+                    {request.status !== 'rejected' && <button type="button" onClick={() => void runAdminAction(() => api.adminReviewPartnershipRequest(request.id, 'rejected'))} className="rounded-md border border-red-200 px-3 py-2 text-sm text-red-700">{english ? 'Reject request' : 'Rejeter la demande'}</button>}
+                  </div>
+                </article>
+              ))}
+            </section>
+          )}
 
       {view === 'moderation' && <ModerationAdmin />}
 

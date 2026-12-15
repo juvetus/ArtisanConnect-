@@ -1,4 +1,4 @@
-import type { AdminOverview, AdminSubscription, AnalyticsFunnel, ArtisanFormalization, AuthSession, CustomerRequestStatus, InstitutionDashboard, InstitutionalProgram, InstitutionalResource, Listing, ListingOffer, Message, NotificationsResponse, Order, Paginated, Payment, ProgramApplication, ProgramApplicationStatus, ProgramType, PublicArtisan, Report, ReportReason, ReportStatus, ReportTargetType, ResourceType, Review, Role, Service, ServiceReview, Shop, ShopType, Thread, User } from './types';
+import type { AdminOverview, AdminSubscription, AnalyticsFunnel, ArtisanFormalization, AuthSession, CustomerRequestStatus, InstitutionDashboard, InstitutionalProgram, InstitutionalResource, Listing, ListingOffer, Message, NotificationsResponse, Order, Paginated, PartnershipRequest, Payment, ProgramApplication, ProgramApplicationStatus, ProgramType, PublicArtisan, Report, ReportReason, ReportStatus, ReportTargetType, ResourceType, Review, Role, Service, ServiceReview, Shop, ShopType, Thread, User } from './types';
 import type { Opportunity, OpportunityConfig, OpportunityDashboard, OpportunityGroup, OpportunityPreferences } from './opportunities';
 import type { InstitutionArtisan, InstitutionGeography } from './types';
 
@@ -357,6 +357,16 @@ export const api = {
 
   institutionPartners: () => request<Array<{ id: string; name: string; city: string | null; district: string | null }>>('/institutions/partners'),
 
+  createPartnershipRequest: (data: {
+    organizationName: string;
+    contactName: string;
+    email: string;
+    phone?: string;
+    city?: string;
+    district?: string;
+    message: string;
+  }) => post<{ success: boolean; message: string; requestId: string }>('/institutions/partnership-requests', data),
+
   institutionPrograms: () => request<InstitutionalProgram[]>('/institutions/programs'),
 
   institutionMyResources: () => request<InstitutionalResource[]>('/institutions/my-resources'),
@@ -369,6 +379,11 @@ export const api = {
 
   institutionFormalizations: () => request<ArtisanFormalization[]>('/institutions/formalizations'),
   adminFormalizations: () => request<ArtisanFormalization[]>('/admin/formalizations'),
+
+  adminPartnershipRequests: () => request<PartnershipRequest[]>('/admin/partnership-requests'),
+
+  adminReviewPartnershipRequest: (id: string, status: 'in_review' | 'approved' | 'rejected', notes?: string) =>
+    patch<PartnershipRequest>(`/admin/partnership-requests/${id}/status`, { status, notes }),
   adminReviewFormalization: (id: string, status: ArtisanFormalization['status'], notes?: string) =>
     patch<ArtisanFormalization>(`/admin/formalizations/${id}/status`, { status, notes }),
 

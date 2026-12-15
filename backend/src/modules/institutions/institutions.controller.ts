@@ -16,6 +16,20 @@ export class InstitutionsController {
   @Get('partners')
   partners() { return this.service.listPartners(); }
 
+  @Public()
+  @Post('partnership-requests')
+  createPartnershipRequest(@Body() body: {
+    organizationName: string;
+    contactName: string;
+    email: string;
+    phone?: string;
+    city?: string;
+    district?: string;
+    message: string;
+  }) {
+    return this.service.createPartnershipRequest(body);
+  }
+
   @UseGuards(InstitutionGuard)
   @Post('upload-media')
   @UseInterceptors(FilesInterceptor('files', 5, { limits: { fileSize: 25 * 1024 * 1024 } }))

@@ -38,6 +38,22 @@ export class AdminController {
     return this.institutionsService.listFormalizations();
   }
 
+  @Get('partnership-requests')
+  listPartnershipRequests(@CurrentUser() user: AuthUser) {
+    this.assertEditor(user);
+    return this.institutionsService.listPartnershipRequests();
+  }
+
+  @Patch('partnership-requests/:id/status')
+  reviewPartnershipRequest(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { status: 'in_review' | 'approved' | 'rejected'; notes?: string },
+  ) {
+    this.assertEditor(user);
+    return this.institutionsService.reviewPartnershipRequest(user.id, id, body.status, body.notes);
+  }
+
   @Patch('formalizations/:id/status')
   reviewFormalization(
     @CurrentUser() user: AuthUser,

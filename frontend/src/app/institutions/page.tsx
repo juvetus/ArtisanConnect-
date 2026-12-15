@@ -2,12 +2,26 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
+import { useState } from 'react';
 import { useLanguage } from '@/lib/language-context';
+import { api } from '@/lib/api';
 
 const benefitIcons = ['◈', '↗', '▣'];
 
 export default function InstitutionsPage() {
   const { t } = useLanguage();
+  const [form, setForm] = useState({
+    organizationName: '',
+    contactName: '',
+    email: '',
+    phone: '',
+    city: '',
+    district: '',
+    message: '',
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
   const benefits = [
     ['institutions_benefit_visibility_title', 'institutions_benefit_visibility_desc'],
     ['institutions_benefit_tracking_title', 'institutions_benefit_tracking_desc'],
@@ -29,7 +43,7 @@ export default function InstitutionsPage() {
             <h1 className="mt-4 max-w-2xl text-3xl font-semibold leading-tight md:text-5xl">{t('institutions_title')}</h1>
             <p className="mt-5 max-w-2xl text-base leading-7 text-stone-200">{t('institutions_subtitle')}</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/register" className="rounded-lg bg-amber-600 px-5 py-3 text-sm font-semibold text-white hover:bg-amber-700">
+              <Link href="#partnership-request" className="rounded-lg bg-amber-600 px-5 py-3 text-sm font-semibold text-white hover:bg-amber-700">
                 {t('institutions_join')}
               </Link>
               <Link href="/contact" className="rounded-lg border border-white/30 px-5 py-3 text-sm font-semibold text-white hover:bg-white/10">
@@ -92,9 +106,67 @@ export default function InstitutionsPage() {
       <section className="rounded-xl border border-stone-200 bg-white p-6 text-center lg:p-10">
         <h2 className="text-2xl font-semibold text-stone-900">{t('institutions_final_title')}</h2>
         <p className="mx-auto mt-3 max-w-2xl leading-7 text-stone-600">{t('institutions_final_desc')}</p>
-        <Link href="/register" className="mt-6 inline-block rounded-lg bg-amber-700 px-5 py-3 text-sm font-semibold text-white hover:bg-amber-800">
+        <Link href="#partnership-request" className="mt-6 inline-block rounded-lg bg-amber-700 px-5 py-3 text-sm font-semibold text-white hover:bg-amber-800">
           {t('institutions_join')}
         </Link>
+      </section>
+
+      <section id="partnership-request" className="rounded-xl border border-stone-200 bg-white p-6 lg:p-8">
+        <div className="max-w-2xl">
+          <p className="text-sm font-medium uppercase tracking-wide text-amber-700">Demande de partenariat</p>
+          <h2 className="mt-2 text-2xl font-semibold text-stone-900">Demander à devenir partenaire ArtisanConnect</h2>
+          <p className="mt-2 text-sm leading-6 text-stone-600">Cette demande est examinée par l’équipe ArtisanConnect. Aucun compte institution n’est créé automatiquement.</p>
+        </div>
+        <form
+          className="mt-6 grid gap-4 md:grid-cols-2"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setSubmitting(true);
+            setNotice('');
+            setError('');
+            try {
+              const result = await api.createPartnershipRequest({
+                ...form,
+                phone: form.phone || undefined,
+                city: form.city || undefined,
+                district: form.district || undefined,
+              });
+              setNotice(result.message);
+              setForm({ organizationName: '', contactName: '', email: '', phone: '', city: '', district: '', message: '' });
+            } catch (submitError) {
+              setError(submitError instanceof Error ? submitError.message : 'Impossible d’envoyer la demande.');
+            } finally {
+              setSubmitting(false);
+            }
+          }}
+        >
+          <label className="block text-sm font-medium text-stone-700">Nom de l’organisation *
+            <input required value={form.organizationName} onChange={(event) => setForm({ ...form, organizationName: event.target.value })} className="field mt-1" />
+          </label>
+          <label className="block text-sm font-medium text-stone-700">Nom du contact *
+            <input required value={form.contactName} onChange={(event) => setForm({ ...form, contactName: event.target.value })} className="field mt-1" />
+          </label>
+          <label className="block text-sm font-medium text-stone-700">E-mail professionnel *
+            <input required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className="field mt-1" />
+          </label>
+          <label className="block text-sm font-medium text-stone-700">Téléphone / WhatsApp
+            <input type="tel" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} className="field mt-1" />
+          </label>
+          <label className="block text-sm font-medium text-stone-700">Ville
+            <input value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} className="field mt-1" />
+          </label>
+          <label className="block text-sm font-medium text-stone-700">Arrondissement / zone
+            <input value={form.district} onChange={(event) => setForm({ ...form, district: event.target.value })} className="field mt-1" />
+          </label>
+          <label className="block text-sm font-medium text-stone-700 md:col-span-2">Présentation du projet de partenariat *
+            <textarea required minLength={30} rows={5} value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} className="field mt-1" />
+          </label>
+          {notice ? <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800 md:col-span-2">{notice}</p> : null}
+          {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 md:col-span-2">{error}</p> : null}
+          <button disabled={submitting} className="rounded-lg bg-amber-700 px-5 py-3 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-60 md:col-span-2 md:w-fit">
+            {submitting ? 'Envoi…' : 'Envoyer la demande de partenariat'}
+          </button>
+        </form>
       </section>
     </div>
   );

@@ -14,6 +14,13 @@ function createService() {
   };
   const shops = { find: vi.fn() };
   const services = { find: vi.fn() };
+  const partnershipRequests = {
+    create: vi.fn((value) => value),
+    save: vi.fn(async (value) => value),
+    find: vi.fn(),
+    findOne: vi.fn(),
+  };
+  const notifications = { notifyAdmins: vi.fn().mockResolvedValue(undefined) };
   const service = new InstitutionsService(
     users as never,
     {} as never,
@@ -24,9 +31,10 @@ function createService() {
     {} as never,
     shops as never,
     services as never,
-    {} as never,
+    partnershipRequests as never,
+    notifications as never,
   );
-  return { service, users, formalizations, shops, services };
+  return { service, users, formalizations, shops, services, partnershipRequests, notifications };
 }
 
 describe('InstitutionsService formalization documents', () => {
@@ -91,6 +99,51 @@ describe('InstitutionsService formalization documents', () => {
         expect.objectContaining({ isDemo: expect.any(Object) }),
       ]),
     }));
+  });
+
+  it('creates a partnership request for admin review', async () => {
+    const { service, partnershipRequests } = createService();
+    partnershipRequests.save.mockResolvedValueOnce({ id: 'request-1' });
+    await expect(service.createPartnershipRequest({
+      organizationName: 'Association Test',
+      contactName: 'Awa',
+      email: 'awa@example.test',
+      phone: '+237699000001',
+      city: 'Yaoundé',
+      district: 'Yaoundé I',
+      message: 'Nous souhaitons accompagner les artisans locaux dans leur développement.',
+    })).resolves.toMatchObject({
+      success: true,
+      requestId: 'request-1',
+    });
+
+    expect(partnershipRequests.save).toHaveBeenCalledWith(expect.objectContaining({
+      organizationName: 'Association Test',
+      status: 'pending',
+    }));
+  });
+
+  it('reviews a partnership request with admin identity and notes', async () => {
+    const { service, partnershipRequests } = createService();
+    const request = {
+      id: 'request-1',
+      status: 'pending',
+      adminNotes: null,
+      reviewedById: null,
+      reviewedAt: null,
+    };
+    partnershipRequests.findOne.mockResolvedValue(request);
+
+    await expect(service.reviewPartnershipRequest(
+      'admin-1',
+      'request-1',
+      'approved',
+      'Partenariat accepté',
+    )).resolves.toMatchObject({
+      status: 'approved',
+      adminNotes: 'Partenariat accepté',
+      reviewedById: 'admin-1',
+    });
   });
 
   it('adds complete shop and service details to each formalization profile', async () => {

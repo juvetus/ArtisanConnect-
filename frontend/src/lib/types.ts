@@ -472,6 +472,22 @@ export interface ArtisanFormalization {
   updatedAt: string;
 }
 
+export interface PartnershipRequest {
+  id: string;
+  organizationName: string;
+  contactName: string;
+  email: string;
+  phone?: string | null;
+  city?: string | null;
+  district?: string | null;
+  message: string;
+  status: 'pending' | 'in_review' | 'approved' | 'rejected';
+  adminNotes?: string | null;
+  reviewedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface InstitutionGeography {
   city?: string;
   district?: string;

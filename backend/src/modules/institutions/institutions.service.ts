@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
-import { ArtisanFormalization, InstitutionalProgram, InstitutionalResource, Listing, Order, ProgramApplication, Service, Shop, User } from '../../entities/index.js';
+import { ArtisanFormalization, InstitutionalProgram, InstitutionalResource, Listing, Order, PartnershipRequest, ProgramApplication, Service, Shop, User } from '../../entities/index.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { isDemoMode } from '../../demo-mode.js';
 import { normalizeGeography, normalizedGeographySql, validateGeography, type InstitutionGeography } from './institution-geography.js';
@@ -22,6 +22,7 @@ export class InstitutionsService {
     @InjectRepository(ProgramApplication) private applications: Repository<ProgramApplication>,
     @InjectRepository(Shop) private shops: Repository<Shop>,
     @InjectRepository(Service) private services: Repository<Service>,
+    @InjectRepository(PartnershipRequest) private partnershipRequests: Repository<PartnershipRequest>,
     private notificationsService: NotificationsService,
   ) {}
 
@@ -40,6 +41,68 @@ export class InstitutionsService {
       select: { id: true, name: true, city: true, district: true },
       order: { name: 'ASC' },
     });
+  }
+
+  async createPartnershipRequest(data: {
+    organizationName: string;
+    contactName: string;
+    email: string;
+    phone?: string;
+    city?: string;
+    district?: string;
+    message: string;
+  }) {
+    const organizationName = data.organizationName?.trim();
+    const contactName = data.contactName?.trim();
+    const email = data.email?.trim().toLowerCase();
+    const message = data.message?.trim();
+    if (!organizationName || !contactName || !email || !message) {
+      throw new BadRequestException('Organisation, nom du contact, e-mail et message sont requis.');
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new BadRequestException('Adresse e-mail invalide.');
+    }
+    if (message.length < 30) {
+      throw new BadRequestException('Décrivez votre projet de partenariat en au moins 30 caractères.');
+    }
+    const request = await this.partnershipRequests.save(this.partnershipRequests.create({
+      organizationName,
+      contactName,
+      email,
+      phone: data.phone?.trim() || null,
+      city: data.city?.trim() || null,
+      district: data.district?.trim() || null,
+      message,
+      status: 'pending',
+    }));
+    await this.notificationsService.notifyAdmins({
+      title: 'Nouvelle demande de partenariat',
+      content: `${organizationName} — ${contactName} souhaite devenir partenaire ArtisanConnect.`,
+      link: '/admin',
+      relatedId: request.id,
+    }).catch(() => undefined);
+    return {
+      success: true,
+      message: 'Votre demande de partenariat a été envoyée. L’équipe ArtisanConnect vous recontactera.',
+      requestId: request.id,
+    };
+  }
+
+  async listPartnershipRequests() {
+    return this.partnershipRequests.find({
+      relations: { reviewedBy: true },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async reviewPartnershipRequest(adminId: string, id: string, status: 'in_review' | 'approved' | 'rejected', notes?: string) {
+    const request = await this.partnershipRequests.findOne({ where: { id }, relations: { reviewedBy: true } });
+    if (!request) throw new NotFoundException('Demande de partenariat introuvable');
+    request.status = status;
+    request.adminNotes = notes?.trim() || request.adminNotes;
+    request.reviewedById = adminId;
+    request.reviewedAt = new Date();
+    return this.partnershipRequests.save(request);
   }
 
   async listPrograms() {
