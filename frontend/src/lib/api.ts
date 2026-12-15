@@ -1,5 +1,5 @@
 import type { AdminOverview, AdminSubscription, AnalyticsFunnel, ArtisanFormalization, AuthSession, CustomerRequestStatus, InstitutionDashboard, InstitutionalProgram, InstitutionalResource, Listing, ListingOffer, Message, NotificationsResponse, Order, Paginated, PartnershipRequest, Payment, ProgramApplication, ProgramApplicationStatus, ProgramType, PublicArtisan, Report, ReportReason, ReportStatus, ReportTargetType, ResourceType, Review, Role, Service, ServiceReview, Shop, ShopType, Thread, User } from './types';
-import type { Opportunity, OpportunityConfig, OpportunityDashboard, OpportunityGroup, OpportunityPreferences } from './opportunities';
+import type { Opportunity, OpportunityConfig, OpportunityDashboard, OpportunityGroup, OpportunityPreferences, OpportunityRecommendation } from './opportunities';
 import type { InstitutionArtisan, InstitutionGeography } from './types';
 
 function institutionQuery(filters: InstitutionGeography): string {
@@ -86,8 +86,11 @@ export const api = {
   opportunityPreferences: () => request<OpportunityPreferences>('/opportunities/preferences'),
   saveOpportunityPreferences: (data: OpportunityPreferences) => patch<OpportunityPreferences>('/opportunities/preferences', data),
   opportunityGroups: (id: string) => request<OpportunityGroup[]>(`/opportunities/${id}/groups`),
+  opportunityRecommendations: (id: string) => request<OpportunityRecommendation[]>(`/opportunities/${id}/recommendations`),
   createOpportunityGroup: (id: string, data: { name: string; description: string; capacity: number }) => post(`/opportunities/${id}/groups`, data),
   joinOpportunityGroup: (id: string) => post(`/opportunities/groups/${id}/join`),
+  inviteOpportunityRecommendation: (groupId: string, artisanId: string) => post(`/opportunities/groups/${groupId}/recommendations/${artisanId}/invite`),
+  rejectOpportunityRecommendation: (groupId: string, artisanId: string) => post(`/opportunities/groups/${groupId}/recommendations/${artisanId}/reject`),
   reviewOpportunityMember: (id: string, memberId: string, accept: boolean) => post(`/opportunities/groups/${id}/members/${memberId}`, { accept }),
   closeOpportunityGroup: (id: string) => post(`/opportunities/groups/${id}/close`),
   leaveOpportunityGroup: (id: string) => post(`/opportunities/groups/${id}/leave`),
@@ -279,7 +282,7 @@ export const api = {
   getSubscriptionCapabilities: () => request<{ promotionPilotEnabled: boolean }>('/subscriptions/capabilities'),
   activateSubscriptionWithPromotion: (planId: string, promotionCode: string) => post<{ id: string; status: string; paymentStatus: 'pending' | 'not_required'; amount: number; discountPercent: number }>('/subscriptions/activate-promotion/' + planId, { promotionCode }),
 
-  createSubscription: (planId: string, payerPhone: string, paymentMethod: 'momo' | 'orange_money', promotionCode?: string) => post<{ id: string; status: string; paymentReference?: string | null; redirectUrl?: string | null; amount: number; currency: string; planId: string; discountPercent?: number; originalAmount?: number }>('/subscriptions/create/' + planId, { payerPhone, paymentMethod, promotionCode }),
+  createSubscription: (planId: string, payerPhone: string, paymentMethod: 'momo' | 'orange_money' | 'card', promotionCode?: string) => post<{ id: string; status: string; paymentReference?: string | null; redirectUrl?: string | null; amount: number; currency: string; planId: string; discountPercent?: number; originalAmount?: number }>('/subscriptions/create/' + planId, { payerPhone, paymentMethod, promotionCode }),
 
   confirmSubscriptionPayment: (referenceId: string) =>
     post<{ id: string; status: string; paymentReference?: string | null; amount: number; currency: string; planId: string }>(`/subscriptions/confirm/${encodeURIComponent(referenceId)}`),

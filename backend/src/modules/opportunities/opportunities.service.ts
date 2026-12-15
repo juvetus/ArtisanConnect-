@@ -6,10 +6,13 @@ import { randomUUID } from 'node:crypto';
 import { ArtisanFormalization } from '../../entities/artisan-formalization.entity.js';
 import { User } from '../../entities/user.entity.js';
 import { Notification } from '../../entities/notification.entity.js';
-import { Opportunity, OpportunityGroup, OpportunityGroupMember, OpportunityPreference, OpportunityWatchRun } from '../../entities/opportunity.entity.js';
+import { Opportunity, OpportunityGroup, OpportunityGroupMember, OpportunityPreference, OpportunityRecommendation, OpportunityWatchRun } from '../../entities/opportunity.entity.js';
+import { Shop } from '../../entities/shop.entity.js';
+import { Service } from '../../entities/service.entity.js';
 import { isFormalized, normalizeAiTrades, OPPORTUNITY_TRADES, parseDeadline, requiredText, validSourceUrl, validateTrades } from './opportunity-policy.js';
 import { AUTOMATIC_SOURCE_KEYS, collectSource, WATCH_SOURCES } from './opportunity-sources.js';
 import { buildOpportunityFingerprint, shouldAlertRepeatedFailure } from './opportunity-dedup.js';
+import { calculateRecommendation } from './opportunity-recommendation.js';
 
 @Injectable()
 export class OpportunitiesService {
@@ -314,6 +317,189 @@ export class OpportunitiesService {
     }));
   }
 
+  async recommendations(opportunityId: string, userId: string) {
+    await this.assertEligible(userId);
+    const notice = await this.get(opportunityId);
+    const group = await this.db.getRepository(OpportunityGroup).findOne({
+      where: { opportunityId, ownerId: userId },
+    });
+    if (!group) return [];
+
+    const recommendationRepo = this.db.getRepository(OpportunityRecommendation);
+    const existing = await recommendationRepo.find({
+      where: { opportunityId, groupId: group.id },
+    });
+    const existingByArtisan = new Map(existing.map((item) => [item.artisanId, item]));
+    const members = await this.db.getRepository(OpportunityGroupMember).find({
+      where: { groupId: group.id },
+    });
+    const memberIds = new Set(members.map((member) => member.userId));
+
+    const users = await this.db.getRepository(User).find({
+      where: { role: 'artisan', isActive: true },
+    });
+    const candidates = users.filter((user) =>
+      user.id !== userId
+      && user.isDemo !== true
+      && !memberIds.has(user.id));
+    if (!candidates.length) return [];
+
+    const candidateIds = candidates.map((candidate) => candidate.id);
+    const [formalizations, shops, services, history] = await Promise.all([
+      this.db.getRepository(ArtisanFormalization).find({
+        where: { status: 'approved' },
+        relations: { artisan: true },
+      }),
+      this.db.getRepository(Shop).find({
+        where: { sellerId: In(candidateIds), status: 'active' },
+      }),
+      this.db.getRepository(Service).find({
+        where: { status: 'approved', artisan: { id: In(candidateIds) } },
+        relations: { artisan: true },
+      }),
+      this.db.getRepository(OpportunityGroupMember).find({
+        where: { status: 'accepted' },
+      }),
+    ]);
+    const approvedIds = new Set(formalizations.map((item) => item.artisan.id));
+    const shopsByArtisan = new Map<string, Shop[]>();
+    for (const shop of shops) {
+      const current = shopsByArtisan.get(shop.sellerId) ?? [];
+      current.push(shop);
+      shopsByArtisan.set(shop.sellerId, current);
+    }
+    const servicesByArtisan = new Map<string, Service[]>();
+    for (const service of services) {
+      const artisanId = service.artisan.id;
+      const current = servicesByArtisan.get(artisanId) ?? [];
+      current.push(service);
+      servicesByArtisan.set(artisanId, current);
+    }
+    const historyByArtisan = new Map<string, number>();
+    for (const member of history) {
+      historyByArtisan.set(member.userId, (historyByArtisan.get(member.userId) ?? 0) + 1);
+    }
+
+    const results = [];
+    for (const candidate of candidates) {
+      const candidateShops = shopsByArtisan.get(candidate.id) ?? [];
+      const candidateServices = servicesByArtisan.get(candidate.id) ?? [];
+      const candidateCategories = [
+        ...candidateShops.map((shop) => shop.category ?? ''),
+        ...candidateServices.flatMap((service) => [service.category, ...(service.tags ?? [])]),
+      ].filter(Boolean);
+      const candidateLocations = [
+        candidate.location,
+        candidate.city,
+        candidate.district,
+        candidate.neighborhood,
+        ...candidateShops.flatMap((shop) => [shop.city, shop.district, shop.neighborhood]),
+      ].filter((value): value is string => Boolean(value));
+      const availability = candidateShops.some((shop) => shop.availability === 'available')
+        ? 'available'
+        : candidateShops.some((shop) => shop.availability === 'busy')
+          ? 'busy'
+          : candidateShops.some((shop) => shop.availability === 'unavailable')
+            ? 'unavailable'
+            : null;
+      const recommendation = calculateRecommendation({
+        candidateCategories,
+        opportunityTrades: notice.trades,
+        candidateLocations,
+        opportunityLocation: notice.location,
+        availability,
+        formalized: isFormalized(candidate, approvedIds.has(candidate.id)),
+        acceptedGroupCount: historyByArtisan.get(candidate.id) ?? 0,
+      });
+      if (recommendation.score < 50) continue;
+
+      const current = existingByArtisan.get(candidate.id);
+      const saved = await recommendationRepo.save(current
+        ? Object.assign(current, {
+            groupId: group.id,
+            score: recommendation.score,
+            confidence: recommendation.confidence,
+            reasons: recommendation.reasons,
+          })
+        : recommendationRepo.create({
+            opportunityId,
+            artisanId: candidate.id,
+            groupId: group.id,
+            score: recommendation.score,
+            confidence: recommendation.confidence,
+            reasons: recommendation.reasons,
+            status: 'suggested',
+          }));
+      results.push({
+        id: saved.id,
+        artisanId: candidate.id,
+        name: candidate.name,
+        location: candidate.city || candidate.location || null,
+        categories: candidateCategories,
+        score: recommendation.score,
+        confidence: recommendation.confidence,
+        reasons: recommendation.reasons,
+        status: saved.status,
+      });
+    }
+
+    return results.sort((first, second) => second.score - first.score).slice(0, 20);
+  }
+
+  async inviteRecommendation(groupId: string, artisanId: string, ownerId: string) {
+    await this.assertEligible(ownerId);
+    return this.db.transaction(async (manager) => {
+      const group = await manager.findOne(OpportunityGroup, {
+        where: { id: groupId, ownerId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!group) throw new ForbiddenException('Seul le créateur peut inviter un artisan');
+      await this.assertOpenNotice(group.opportunityId, manager);
+      const recommendation = await manager.findOneBy(OpportunityRecommendation, {
+        opportunityId: group.opportunityId,
+        artisanId,
+        groupId,
+      });
+      if (!recommendation || recommendation.status === 'rejected') {
+        throw new BadRequestException('Cette recommandation ne peut pas être invitée');
+      }
+      if (recommendation.status === 'invited') return recommendation;
+      if (await manager.existsBy(OpportunityGroupMember, { groupId, userId: artisanId })) {
+        throw new ConflictException('Cet artisan est déjà membre ou invité');
+      }
+      const accepted = await manager.countBy(OpportunityGroupMember, { groupId, status: 'accepted' });
+      if (accepted >= group.capacity) throw new BadRequestException('Ce groupement est complet');
+      await manager.save(OpportunityGroupMember, { groupId, userId: artisanId, status: 'pending' });
+      recommendation.status = 'invited';
+      await manager.save(recommendation);
+      await manager.save(Notification, {
+        recipientId: artisanId,
+        type: 'general',
+        title: 'Invitation à rejoindre un groupement',
+        content: `Vous avez été recommandé pour rejoindre « ${group.name} ». Consultez l’opportunité pour répondre.`,
+        link: `/opportunities/${group.opportunityId}`,
+        relatedId: group.id,
+      });
+      return recommendation;
+    });
+  }
+
+  async rejectRecommendation(groupId: string, artisanId: string, ownerId: string) {
+    await this.assertEligible(ownerId);
+    return this.db.transaction(async (manager) => {
+      const group = await manager.findOneBy(OpportunityGroup, { id: groupId, ownerId });
+      if (!group) throw new ForbiddenException('Seul le créateur peut rejeter une recommandation');
+      const recommendation = await manager.findOneBy(OpportunityRecommendation, {
+        opportunityId: group.opportunityId,
+        artisanId,
+        groupId,
+      });
+      if (!recommendation) throw new NotFoundException('Recommandation introuvable');
+      recommendation.status = 'rejected';
+      return manager.save(recommendation);
+    });
+  }
+
   private async assertOpenNotice(id: string, manager: EntityManager) {
     const notice = await this.get(id, false, manager);
     if (!notice.deadline || notice.deadline.getTime() <= Date.now()) throw new BadRequestException('Cette opportunité est clôturée');
@@ -371,6 +557,13 @@ export class OpportunitiesService {
       }
       member.status = accept ? 'accepted' : 'rejected';
       await manager.save(member);
+      await manager.update(OpportunityRecommendation, {
+        opportunityId: group.opportunityId,
+        artisanId: member.userId,
+        groupId,
+      }, {
+        status: accept ? 'accepted' : 'rejected',
+      });
       await manager.save(Notification, {
         recipientId: member.userId, type: 'general', title: accept ? 'Adhésion au groupement acceptée' : 'Adhésion au groupement refusée',
         content: `Votre demande pour « ${group.name} » a été ${accept ? 'acceptée' : 'refusée'}.`,

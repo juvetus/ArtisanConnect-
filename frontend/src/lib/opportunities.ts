@@ -36,6 +36,18 @@ export interface OpportunityGroup {
   members: { id: string; userId: string; name: string; status: 'pending' | 'accepted' | 'rejected' }[];
 }
 
+export interface OpportunityRecommendation {
+  id: string;
+  artisanId: string;
+  name: string;
+  location: string | null;
+  categories: string[];
+  score: number;
+  confidence: 'high' | 'medium' | 'low';
+  reasons: string[];
+  status: 'suggested' | 'invited' | 'accepted' | 'rejected';
+}
+
 export interface OpportunityConfig {
   trades: string[];
   scheduled: boolean;

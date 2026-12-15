@@ -64,6 +64,40 @@ export class Opportunity {
   updatedAt: Date;
 }
 
+@Entity('opportunity_recommendations')
+@Index(['opportunityId', 'artisanId'], { unique: true })
+export class OpportunityRecommendation {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column('uuid')
+  opportunityId: string;
+
+  @Column('uuid')
+  artisanId: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  groupId: string | null;
+
+  @Column('decimal', { precision: 5, scale: 2 })
+  score: number;
+
+  @Column({ default: 'low' })
+  confidence: 'high' | 'medium' | 'low';
+
+  @Column({ type: 'jsonb', default: [] })
+  reasons: string[];
+
+  @Column({ default: 'suggested' })
+  status: 'suggested' | 'invited' | 'accepted' | 'rejected';
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
+
 @Entity('opportunity_watch_runs')
 export class OpportunityWatchRun {
   @PrimaryGeneratedColumn('uuid')
@@ -222,5 +256,5 @@ export class OpportunityGroupMember {
 }
 
 export const OPPORTUNITY_ENTITIES = [
-  Opportunity, OpportunityWatchRun, OpportunityPreference, OpportunityDelivery, OpportunityGroup, OpportunityGroupMember,
+  Opportunity, OpportunityWatchRun, OpportunityPreference, OpportunityDelivery, OpportunityGroup, OpportunityGroupMember, OpportunityRecommendation,
 ];

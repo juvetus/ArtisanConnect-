@@ -88,6 +88,11 @@ export class OpportunitiesController {
     await this.service.assertEligible(user.id); return this.service.groups(id, user.id);
   }
 
+  @Get(':id/recommendations')
+  async recommendations(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.recommendations(id, user.id);
+  }
+
   @Post(':id/groups')
   createGroup(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
     return this.service.createGroup(id, user.id, this.payload(body));
@@ -96,6 +101,24 @@ export class OpportunitiesController {
   @Post('groups/:id/join')
   join(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.service.joinGroup(id, user.id);
+  }
+
+  @Post('groups/:id/recommendations/:artisanId/invite')
+  inviteRecommendation(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('artisanId', ParseUUIDPipe) artisanId: string,
+  ) {
+    return this.service.inviteRecommendation(id, artisanId, user.id);
+  }
+
+  @Post('groups/:id/recommendations/:artisanId/reject')
+  rejectRecommendation(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('artisanId', ParseUUIDPipe) artisanId: string,
+  ) {
+    return this.service.rejectRecommendation(id, artisanId, user.id);
   }
 
   @Post('groups/:id/members/:memberId')
