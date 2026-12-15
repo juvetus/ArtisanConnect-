@@ -57,6 +57,15 @@ export class ServiceOrder {
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
   platformFee: number;
 
+  @Column({ type: 'uuid', nullable: true })
+  partnerId: string | null;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  partnerCommission: number;
+
+  @Column({ type: 'decimal', precision: 5, scale: 4, nullable: true })
+  commissionRate: number | null;
+
   @Column({ type: 'timestamp', nullable: true })
   requestedDate: Date | null;
 
