@@ -347,7 +347,7 @@ export class OpportunitiesService {
     const candidateIds = candidates.map((candidate) => candidate.id);
     const [formalizations, shops, services, history] = await Promise.all([
       this.db.getRepository(ArtisanFormalization).find({
-        where: { status: 'approved' },
+        where: { status: 'approved', artisan: { id: In(candidateIds) } },
         relations: { artisan: true },
       }),
       this.db.getRepository(Shop).find({
@@ -358,7 +358,7 @@ export class OpportunitiesService {
         relations: { artisan: true },
       }),
       this.db.getRepository(OpportunityGroupMember).find({
-        where: { status: 'accepted' },
+        where: { status: 'accepted', userId: In(candidateIds) },
       }),
     ]);
     const approvedIds = new Set(formalizations.map((item) => item.artisan.id));
