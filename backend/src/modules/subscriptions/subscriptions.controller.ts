@@ -45,9 +45,9 @@ export class SubscriptionsController {
   async createSubscription(
     @CurrentUser() user: AuthUser,
     @Param('planId') planId: string,
-    @Body() body: { payerPhone?: string; promotionCode?: string; paymentMethod?: 'momo' | 'orange_money' },
+    @Body() body: { payerPhone?: string; promotionCode?: string; paymentMethod?: 'momo' | 'orange_money' | 'card' },
   ) {
-    if (body.paymentMethod && !['momo', 'orange_money'].includes(body.paymentMethod)) {
+    if (body.paymentMethod && !['momo', 'orange_money', 'card'].includes(body.paymentMethod)) {
       throw new BadRequestException('Moyen de paiement abonnement invalide');
     }
     return this.subscriptionsService.createSubscription(

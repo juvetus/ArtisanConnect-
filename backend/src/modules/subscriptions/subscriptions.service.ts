@@ -181,7 +181,7 @@ export class SubscriptionsService {
     payerPhone?: string,
     promotionCode?: string,
     provider: 'notchpay' | 'promotion_pilot' = 'notchpay',
-    paymentMethod: 'momo' | 'orange_money' = 'momo',
+    paymentMethod: 'momo' | 'orange_money' | 'card' = 'momo',
   ): Promise<Subscription & { redirectUrl?: string | null; discountPercent?: number; originalAmount?: number }> {
     return this.dataSource.transaction(async (manager) => {
       const plan = await manager.findOne(SubscriptionPlan, { where: { id: planId } });
@@ -247,7 +247,9 @@ export class SubscriptionsService {
         return Object.assign(savedFreeSubscription, { redirectUrl: null, discountPercent, originalAmount });
       }
 
-      const normalizedPhone = this.normalizeMomoPhone(payerPhone);
+      const normalizedPhone = paymentMethod === 'card'
+        ? undefined
+        : this.normalizeMomoPhone(payerPhone);
       const reference = `SUB-${subscription.id}-${randomBytes(8).toString('hex')}`;
 
       let result: {
@@ -263,16 +265,21 @@ export class SubscriptionsService {
             amount,
             reference,
             method: paymentMethod,
-            customer: { phone: normalizedPhone },
+            customer: paymentMethod === 'card'
+              ? { name: user.name, email: user.email }
+              : { phone: normalizedPhone },
             description: `Abonnement ArtisanConnect ${plan.name}`,
           });
       } else {
+        if (paymentMethod === 'card') {
+          throw new BadRequestException('Le paiement carte nécessite Notch Pay.');
+        }
         result = await this.momoService.initiateCollectionPayment({
             orderId: `SUB-${subscription.id}`,
             amount,
             currency: 'XAF',
             externalId: `SUB-${subscription.id}`,
-            payerPhone: normalizedPhone,
+            payerPhone: normalizedPhone ?? this.normalizeMomoPhone(payerPhone),
             callbackUrl: this.momoService.getWebhookUrl('subscriptions/webhook'),
             payerMessage: 'Abonnement ArtisanConnect',
             payeeNote: `Abonnement ${plan.name}`,

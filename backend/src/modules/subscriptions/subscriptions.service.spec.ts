@@ -50,7 +50,7 @@ describe('SubscriptionsService', () => {
     const manager = {
       findOne: vi.fn(async (entity: unknown) => {
         if (entity === SubscriptionPlan) return plan;
-        if (entity === User) return { id: 'artisan-1' };
+        if (entity === User) return { id: 'artisan-1', name: 'Artisan Test', email: 'artisan@example.com' };
         if (entity === Subscription) return active ? { endDate: new Date(Date.now() + 86400000) } : null;
         if (entity === PromotionCode) return promo.active ? promo : null;
         return null;
@@ -197,6 +197,24 @@ describe('SubscriptionsService', () => {
       expect(notchPay.initializePayment).toHaveBeenCalledWith(expect.objectContaining({
         method: 'orange_money',
         customer: { phone: '237690000000' },
+      }));
+      expect(momo.initiateCollectionPayment).not.toHaveBeenCalled();
+    });
+
+    it('uses the secure card checkout without storing card details', async () => {
+      const { service, notchPay, momo } = pilotFixture();
+      await service.createSubscription(
+        'artisan-1',
+        'plan-1',
+        undefined,
+        'PILOTE2026',
+        'notchpay',
+        'card',
+      );
+
+      expect(notchPay.initializePayment).toHaveBeenCalledWith(expect.objectContaining({
+        method: 'card',
+        customer: { name: 'Artisan Test', email: 'artisan@example.com' },
       }));
       expect(momo.initiateCollectionPayment).not.toHaveBeenCalled();
     });
