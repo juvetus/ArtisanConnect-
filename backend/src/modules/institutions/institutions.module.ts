@@ -4,9 +4,10 @@ import { ArtisanFormalization, InstitutionalProgram, InstitutionalResource, List
 import { InstitutionsController } from './institutions.controller.js';
 import { InstitutionsService } from './institutions.service.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
+import { ReportsModule } from '../reports/reports.module.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User, Listing, Order, InstitutionalResource, InstitutionalProgram, ArtisanFormalization, ProgramApplication, Shop, Service, PartnershipRequest]), NotificationsModule],
+  imports: [TypeOrmModule.forFeature([User, Listing, Order, InstitutionalResource, InstitutionalProgram, ArtisanFormalization, ProgramApplication, Shop, Service, PartnershipRequest]), NotificationsModule, ReportsModule],
   controllers: [InstitutionsController],
   providers: [InstitutionsService],
   exports: [InstitutionsService],

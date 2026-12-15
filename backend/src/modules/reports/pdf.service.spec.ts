@@ -53,4 +53,18 @@ describe('PdfService', () => {
   it('génère le rapport admin, y compris sans commande', async () => {
     await expectPdf(service.adminReport({ stats: { users: 12, revenue: 480000 }, recentOrders: [] }));
   });
+
+  it('génère le rapport institutionnel avec évolution', async () => {
+    await expectPdf(service.institutionReport({
+      stats: { beneficiariesUnique: 20, artisansAccompanied: 12, successRate: 75 },
+      history: [{
+        label: 'Décembre 2026',
+        artisans: 12,
+        applications: 8,
+        acceptedApplications: 6,
+        formalizations: 4,
+        completedPrograms: 1,
+      }],
+    }));
+  });
 });

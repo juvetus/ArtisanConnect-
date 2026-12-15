@@ -304,4 +304,58 @@ export class PdfService {
       'ArtisanConnect | Rapport de pilotage',
     );
   }
+
+  institutionReport(data: {
+    stats: Record<string, unknown>;
+    history: Array<{
+      label: string;
+      artisans: number;
+      applications: number;
+      acceptedApplications: number;
+      formalizations: number;
+      completedPrograms: number;
+    }>;
+  }) {
+    const statLabels: Record<string, string> = {
+      beneficiariesUnique: 'Bénéficiaires uniques',
+      artisansAccompanied: 'Artisans accompagnés',
+      programsCompleted: 'Programmes réalisés',
+      acceptedApplications: 'Candidatures acceptées',
+      successRate: 'Taux de réussite (%)',
+      averageProgress: 'Progression moyenne (%)',
+      pendingApplications: 'Candidatures en attente',
+      rejectedApplications: 'Candidatures refusées',
+      activePrograms: 'Programmes actifs',
+    };
+    return this.render(
+      'Rapport institutionnel',
+      'Suivi des artisans et des programmes',
+      [
+        {
+          heading: 'Indicateurs d’impact',
+          headers: ['Indicateur', 'Valeur'],
+          columns: [0.62, 0.38],
+          rows: Object.entries(data.stats).map(([key, value]) => [
+            statLabels[key] ?? key,
+            String(value ?? 0),
+          ]),
+        },
+        {
+          heading: 'Évolution',
+          headers: ['Période', 'Artisans', 'Candidatures', 'Acceptées', 'Formalisation', 'Programmes'],
+          columns: [0.24, 0.13, 0.17, 0.15, 0.15, 0.16],
+          rows: data.history.map((row) => [
+            row.label,
+            String(row.artisans),
+            String(row.applications),
+            String(row.acceptedApplications),
+            String(row.formalizations),
+            String(row.completedPrograms),
+          ]),
+          emptyMessage: 'Aucune donnée historique disponible.',
+        },
+      ],
+      'ArtisanConnect | Rapport institutionnel',
+    );
+  }
 }

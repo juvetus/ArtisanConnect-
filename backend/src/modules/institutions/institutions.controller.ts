@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Delete, Get, Header, Param, Patch, Post, Query, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, Param, Patch, Post, Query, Res, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import type { Response } from 'express';
 import type { InstitutionGeography } from './institution-geography.js';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
@@ -7,10 +8,15 @@ import { ArtisanGuard } from './artisan.guard.js';
 import { InstitutionsService } from './institutions.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { Public } from '../auth/public.decorator.js';
+import { PdfService } from '../reports/pdf.service.js';
 
 @Controller('institutions')
 export class InstitutionsController {
-  constructor(private readonly service: InstitutionsService, private readonly storage: StorageService) {}
+  constructor(
+    private readonly service: InstitutionsService,
+    private readonly storage: StorageService,
+    private readonly pdfService: PdfService,
+  ) {}
 
   @Public()
   @Get('partners')
@@ -140,6 +146,27 @@ export class InstitutionsController {
   dashboard(@CurrentUser() user: AuthUser, @Query() filters: InstitutionGeography) { return this.service.dashboard(user.id, filters); }
 
   @UseGuards(InstitutionGuard)
+  @Get('impact')
+  impact(
+    @CurrentUser() user: AuthUser,
+    @Query() filters: InstitutionGeography,
+    @Query('period') period?: string,
+  ) {
+    return this.service.impact(user.id, filters, period);
+  }
+
+  @UseGuards(InstitutionGuard)
+  @Get('comparison')
+  comparison(
+    @CurrentUser() user: AuthUser,
+    @Query('zones') zones?: string,
+  ) {
+    const zoneList = zones?.split(',').map((zone) => zone.trim()).filter(Boolean) ?? [];
+    if (!zoneList.length) throw new BadRequestException('Au moins une zone est requise');
+    return this.service.comparison(user.id, zoneList);
+  }
+
+  @UseGuards(InstitutionGuard)
   @Get('geography')
   geography() { return this.service.geographyOptions(); }
 
@@ -176,4 +203,38 @@ export class InstitutionsController {
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="artisanconnect-rapport.csv"')
   report(@CurrentUser() user: AuthUser, @Query() filters: InstitutionGeography) { return this.service.csvReport(user.id, filters); }
+
+  @UseGuards(InstitutionGuard)
+  @Get('report.xlsx')
+  async reportExcel(
+    @CurrentUser() user: AuthUser,
+    @Query() filters: InstitutionGeography,
+    @Res() response: Response,
+  ) {
+    const buffer = await this.service.excelReport(user.id, filters);
+    response.set({
+      'Content-Type': 'application/vnd.ms-excel; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="rapport-institution.xls"',
+    });
+    response.end(buffer);
+  }
+
+  @UseGuards(InstitutionGuard)
+  @Get('report.pdf')
+  async reportPdf(
+    @CurrentUser() user: AuthUser,
+    @Query() filters: InstitutionGeography,
+    @Res() response: Response,
+  ) {
+    const impact = await this.service.impact(user.id, filters, 'month');
+    const buffer = await this.pdfService.institutionReport({
+      stats: impact.stats,
+      history: impact.history,
+    });
+    response.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': 'attachment; filename="rapport-institution.pdf"',
+    });
+    response.end(buffer);
+  }
 }

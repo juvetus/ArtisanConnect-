@@ -1,4 +1,4 @@
-import type { AdminOverview, AdminSubscription, AnalyticsFunnel, ArtisanFormalization, AuthSession, CustomerRequestStatus, InstitutionDashboard, InstitutionalProgram, InstitutionalResource, Listing, ListingOffer, Message, NotificationsResponse, Order, Paginated, PartnershipRequest, Payment, ProgramApplication, ProgramApplicationStatus, ProgramType, PublicArtisan, Report, ReportReason, ReportStatus, ReportTargetType, ResourceType, Review, Role, Service, ServiceReview, Shop, ShopType, Thread, User } from './types';
+import type { AdminOverview, AdminSubscription, AnalyticsFunnel, ArtisanFormalization, AuthSession, CustomerRequestStatus, InstitutionDashboard, InstitutionImpact, InstitutionComparison, InstitutionalProgram, InstitutionalResource, Listing, ListingOffer, Message, NotificationsResponse, Order, Paginated, PartnershipRequest, Payment, ProgramApplication, ProgramApplicationStatus, ProgramType, PublicArtisan, Report, ReportReason, ReportStatus, ReportTargetType, ResourceType, Review, Role, Service, ServiceReview, Shop, ShopType, Thread, User } from './types';
 import type { Opportunity, OpportunityConfig, OpportunityDashboard, OpportunityGroup, OpportunityPreferences, OpportunityRecommendation } from './opportunities';
 import type { InstitutionArtisan, InstitutionGeography } from './types';
 
@@ -377,6 +377,14 @@ export const api = {
   institutionMyPrograms: () => request<InstitutionalProgram[]>('/institutions/my-programs'),
 
   institutionDashboard: (filters: InstitutionGeography = {}) => request<InstitutionDashboard>(`/institutions/dashboard${institutionQuery(filters)}`),
+  institutionImpact: (filters: InstitutionGeography = {}, period: 'month' | 'quarter' | 'year' = 'month') => {
+    const query = institutionQuery(filters);
+    return request<InstitutionImpact>(`/institutions/impact${query}${query ? '&' : '?'}period=${period}`);
+  },
+  institutionComparison: (zones: string[]) =>
+    zones.length
+      ? request<InstitutionComparison>(`/institutions/comparison?zones=${encodeURIComponent(zones.join(','))}`)
+      : Promise.resolve({ zones: [] }),
   institutionArtisans: (filters: InstitutionGeography = {}) => request<InstitutionArtisan[]>(`/institutions/artisans${institutionQuery(filters)}`),
   institutionGeography: () => request<{ city: string; district: string | null; neighborhood: string | null }[]>('/institutions/geography'),
 
@@ -635,6 +643,12 @@ export const api = {
     if (!res.ok) throw new ApiError('Le rapport ne peut pas être téléchargé.', res.status);
     return res.blob();
   },
+
+  downloadInstitutionExcel: (filters: InstitutionGeography = {}) =>
+    downloadProtectedFile(`/institutions/report.xlsx${institutionQuery(filters)}`, 'rapport-institution.xls'),
+
+  downloadInstitutionPdf: (filters: InstitutionGeography = {}) =>
+    downloadProtectedFile(`/institutions/report.pdf${institutionQuery(filters)}`, 'rapport-institution.pdf'),
 
   // --- Services (Artisans) ---
   getApprovedServices: (limit: number = 20, skip: number = 0, filters: { q?: string; category?: string; city?: string } = {}) => {

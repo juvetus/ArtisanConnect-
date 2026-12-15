@@ -24,6 +24,8 @@ export default function InstitutionPage() {
   const [programMedia, setProgramMedia] = useState<{ imageUrls: string[]; videoUrls: string[]; pdfUrls: string[] }>({ imageUrls: [], videoUrls: [], pdfUrls: [] });
   const [uploadingMedia, setUploadingMedia] = useState<'resource' | 'program' | null>(null);
   const [filters, setFilters] = useState<InstitutionGeography>({});
+  const [period, setPeriod] = useState<'month' | 'quarter' | 'year'>('month');
+  const [comparisonCities, setComparisonCities] = useState<string[]>([]);
 
   const resourceLabels: Record<ResourceType, string> = {
     training: language === 'en' ? 'Training' : 'Formation',
@@ -43,16 +45,23 @@ export default function InstitutionPage() {
   const [editingProgram, setEditingProgram] = useState<{ id: string; title: string; description: string; type: ProgramType; eligibility: string; budget: string; interventionZone: string; startDate: string; endDate: string; objectives: string; targetBeneficiaries: string; impactIndicators: string; status: 'active' | 'closed' } | null>(null);
 
   const { data: locations, error: geographyError } = useSWR(user?.role === 'institution' ? 'institution-geography' : null, api.institutionGeography);
-  const { data, error: dashboardError, isLoading, mutate } = useSWR(user?.role === 'institution' ? ['institution-console', filters] : null, async () => {
-    const [dashboard, resources, programs, formalizations, applications, artisans] = await Promise.all([
+  useEffect(() => {
+    if (!locations?.length || comparisonCities.length) return;
+    setComparisonCities([...new Set(locations.map((location) => location.city))].slice(0, 4));
+  }, [locations, comparisonCities.length]);
+
+  const { data, error: dashboardError, isLoading, mutate } = useSWR(user?.role === 'institution' ? ['institution-console', filters, period, comparisonCities.join('|')] : null, async () => {
+    const [dashboard, resources, programs, formalizations, applications, artisans, impact, comparison] = await Promise.all([
       api.institutionDashboard(filters),
       api.institutionMyResources(),
       api.institutionMyPrograms(),
       api.institutionFormalizations(),
       api.institutionApplications(),
       api.institutionArtisans(filters),
+      api.institutionImpact(filters, period),
+      api.institutionComparison(comparisonCities),
     ]);
-    return { dashboard, resources, programs, formalizations, applications, artisans };
+    return { dashboard, resources, programs, formalizations, applications, artisans, impact, comparison };
   });
 
   useEffect(() => {
@@ -236,6 +245,24 @@ export default function InstitutionPage() {
     }
   };
 
+  const downloadExcel = async () => {
+    try {
+      await api.downloadInstitutionExcel(filters);
+    } catch (error) {
+      setNoticeType('error');
+      setNotice(error instanceof Error ? error.message : (language === 'en' ? 'Excel report unavailable.' : 'Rapport Excel indisponible.'));
+    }
+  };
+
+  const downloadPdf = async () => {
+    try {
+      await api.downloadInstitutionPdf(filters);
+    } catch (error) {
+      setNoticeType('error');
+      setNotice(error instanceof Error ? error.message : (language === 'en' ? 'PDF report unavailable.' : 'Rapport PDF indisponible.'));
+    }
+  };
+
   const optionLabels = (key: keyof InstitutionGeography) => {
     const rows = (locations ?? []).filter((row) =>
       (key === 'city' || !filters.city || locationKey(row.city) === locationKey(filters.city)) &&
@@ -249,6 +276,8 @@ export default function InstitutionPage() {
   };
 
   const stats = data.dashboard.stats;
+  const impact = data.impact;
+  const comparison = data.comparison;
   const trainingResources = data.resources.filter((r: InstitutionalResource) => r.type === 'training' || r.type === 'guide');
   const otherPrograms = data.programs;
 
@@ -264,9 +293,11 @@ export default function InstitutionPage() {
             <span className="rounded-full bg-stone-100 px-3 py-1">{t('institution_tag_realtime')}</span>
           </div>
         </div>
-        <button onClick={downloadReport} className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800">
-          {t('institution_download_csv')}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={downloadReport} className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800">{t('institution_download_csv')}</button>
+          <button onClick={() => void downloadExcel()} className="rounded-md border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50">{language === 'en' ? 'Download Excel' : 'Télécharger Excel'}</button>
+          <button onClick={() => void downloadPdf()} className="rounded-md border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50">{language === 'en' ? 'Download PDF' : 'Télécharger PDF'}</button>
+        </div>
       </header>
       {notice && (
         <p className={`rounded-md px-4 py-3 text-sm ${
@@ -298,6 +329,45 @@ export default function InstitutionPage() {
         </div>
         <button onClick={() => setFilters({})} className="mt-3 text-sm underline">{language === 'en' ? 'Reset filters' : 'Réinitialiser les filtres'}</button>
       </section>
+      <section className="rounded-lg border border-stone-200 bg-white p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-semibold">{language === 'en' ? 'Impact indicators' : 'Indicateurs d’impact'}</h2>
+            <p className="mt-1 text-sm text-stone-600">{language === 'en' ? 'Results computed from real institution data.' : 'Résultats calculés depuis les données réelles de l’institution.'}</p>
+          </div>
+          <label className="text-sm">{language === 'en' ? 'Period' : 'Période'}<select value={period} onChange={(event) => setPeriod(event.target.value as 'month' | 'quarter' | 'year')} className="field ml-2"><option value="month">{language === 'en' ? 'Monthly' : 'Mensuel'}</option><option value="quarter">{language === 'en' ? 'Quarterly' : 'Trimestriel'}</option><option value="year">{language === 'en' ? 'Yearly' : 'Annuel'}</option></select></label>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            [language === 'en' ? 'Unique beneficiaries' : 'Bénéficiaires uniques', impact.stats.beneficiariesUnique],
+            [language === 'en' ? 'Artisans accompanied' : 'Artisans accompagnés', impact.stats.artisansAccompanied],
+            [language === 'en' ? 'Completed programs' : 'Programmes réalisés', impact.stats.programsCompleted],
+            [language === 'en' ? 'Accepted applications' : 'Candidatures acceptées', impact.stats.acceptedApplications],
+            [language === 'en' ? 'Success rate' : 'Taux de réussite', `${impact.stats.successRate}%`],
+            [language === 'en' ? 'Average progress' : 'Progression moyenne', `${impact.stats.averageProgress}%`],
+          ].map(([label, value]) => <div key={label} className="rounded-md border border-stone-200 p-4"><p className="text-sm text-stone-600">{label}</p><p className="mt-2 text-2xl font-semibold">{value}</p></div>)}
+        </div>
+        <div className="mt-6">
+          <h3 className="font-semibold">{language === 'en' ? 'Evolution' : 'Évolution'}</h3>
+          <div className="mt-3 grid gap-2">
+            {impact.history.map((row) => {
+              const max = Math.max(1, ...impact.history.map((item) => item.applications));
+              return <div key={row.period} className="grid grid-cols-[90px_1fr_70px] items-center gap-3 text-xs"><span>{row.label}</span><div className="h-3 overflow-hidden rounded bg-stone-100"><div className="h-full rounded bg-amber-600" style={{ width: `${Math.max(2, (row.applications / max) * 100)}%` }} /></div><span className="text-right">{row.applications}</span></div>;
+            })}
+          </div>
+        </div>
+      </section>
+      {comparison.zones.length > 0 && (
+        <section className="rounded-lg border border-stone-200 bg-white p-5">
+          <h2 className="font-semibold">{language === 'en' ? 'Geographic comparison' : 'Comparaison géographique'}</h2>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead><tr><th className="p-2">{language === 'en' ? 'City' : 'Ville'}</th><th className="p-2">{language === 'en' ? 'Artisans' : 'Artisans'}</th><th className="p-2">{language === 'en' ? 'Beneficiaries' : 'Bénéficiaires'}</th><th className="p-2">{language === 'en' ? 'Success rate' : 'Taux de réussite'}</th></tr></thead>
+              <tbody>{comparison.zones.map((zone) => <tr key={zone.city} className="border-t border-stone-200"><td className="p-2 font-medium">{zone.city}</td><td className="p-2">{zone.stats.artisans}</td><td className="p-2">{zone.impact.beneficiariesUnique}</td><td className="p-2">{zone.impact.successRate}%</td></tr>)}</tbody>
+            </table>
+          </div>
+        </section>
+      )}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {[
           [t('institution_stats_artisans'), stats.artisans],

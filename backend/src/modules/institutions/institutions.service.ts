@@ -5,6 +5,7 @@ import { ArtisanFormalization, InstitutionalProgram, InstitutionalResource, List
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { isDemoMode } from '../../demo-mode.js';
 import { normalizeGeography, normalizedGeographySql, validateGeography, type InstitutionGeography } from './institution-geography.js';
+import { institutionPeriodBuckets, parseInstitutionPeriod, type InstitutionPeriod } from './institution-impact.js';
 
 type ResourceType = 'training' | 'guide' | 'template';
 type ProgramType = 'training' | 'support' | 'funding' | 'grant';
@@ -322,6 +323,151 @@ export class InstitutionsService {
         cooperativePercentage,
       },
     };
+  }
+
+  async impact(institutionId: string, filters: InstitutionGeography = {}, periodValue?: string) {
+    const period = parseInstitutionPeriod(periodValue);
+    const query = this.artisanQuery(filters);
+    const artisanRows = await query.clone().select('u.id', 'id').distinct(true).getRawMany<{ id: string }>();
+    const artisanIds = artisanRows.map((row) => row.id);
+    const hasFilters = Object.keys(validateGeography(filters)).length > 0;
+    const scoped = hasFilters ? { artisan: { id: In(artisanIds) } } : null;
+    const [applications, formalizations, programs, impactedUsers] = await Promise.all([
+      this.applications.find({
+        where: { program: { institutionId } },
+        relations: { artisan: true, program: true },
+      }),
+      this.formalizations.find({
+        where: { reviewedBy: { id: institutionId } },
+        relations: { artisan: true },
+      }),
+      this.programs.find({
+        where: { institutionId },
+        relations: { institution: true },
+      }),
+      artisanIds.length
+        ? this.users.find({ where: { id: In(artisanIds) } })
+        : Promise.resolve([]),
+    ]);
+
+    const scopedApplications = scoped
+      ? applications.filter((application) => artisanIds.includes(application.artisanId))
+      : applications;
+    const scopedFormalizations = scoped
+      ? formalizations.filter((record) => artisanIds.includes(record.artisan.id))
+      : formalizations;
+    const acceptedApplications = scopedApplications.filter((application) => application.status === 'accepted');
+    const beneficiaries = new Set(acceptedApplications.map((application) => application.artisanId));
+    const accompanied = new Set([
+      ...acceptedApplications.map((application) => application.artisanId),
+      ...scopedFormalizations.map((record) => record.artisan.id),
+    ]);
+    const completedPrograms = programs.filter((program) => program.status === 'closed');
+    const successRate = scopedApplications.length
+      ? Math.round((acceptedApplications.length / scopedApplications.length) * 100)
+      : 0;
+    const averageProgress = scopedFormalizations.length
+      ? Math.round(scopedFormalizations.reduce((sum, record) => sum + record.progress, 0) / scopedFormalizations.length)
+      : 0;
+
+    const buckets = institutionPeriodBuckets(period);
+    const history = buckets.map((bucket) => {
+      const inPeriod = (date: Date) => date >= bucket.start && date <= bucket.end;
+      const periodApplications = scopedApplications.filter((application) => inPeriod(application.createdAt));
+      const periodAccepted = periodApplications.filter((application) => application.status === 'accepted');
+      const periodFormalizations = scopedFormalizations.filter((record) => inPeriod(record.createdAt));
+      const periodCompletedPrograms = completedPrograms.filter((program) =>
+        program.endDate ? inPeriod(new Date(`${program.endDate}T23:59:59`)) : inPeriod(program.createdAt));
+      return {
+        period: bucket.key,
+        label: bucket.label,
+        artisans: impactedUsers.filter((user) => user.createdAt <= bucket.end).length,
+        applications: periodApplications.length,
+        acceptedApplications: periodAccepted.length,
+        formalizations: periodFormalizations.length,
+        completedPrograms: periodCompletedPrograms.length,
+      };
+    });
+
+    return {
+      period,
+      stats: {
+        beneficiariesUnique: beneficiaries.size,
+        artisansAccompanied: accompanied.size,
+        programsCompleted: completedPrograms.length,
+        acceptedApplications: acceptedApplications.length,
+        successRate,
+        averageProgress,
+        pendingApplications: scopedApplications.filter((application) => application.status === 'submitted' || application.status === 'in_review').length,
+        rejectedApplications: scopedApplications.filter((application) => application.status === 'rejected').length,
+        activePrograms: programs.filter((program) => program.status === 'active').length,
+      },
+      history,
+    };
+  }
+
+  async comparison(institutionId: string, zones: string[]) {
+    const uniqueZones = [...new Set(zones.map((zone) => zone.trim()).filter(Boolean))].slice(0, 10);
+    const results = await Promise.all(uniqueZones.map(async (city) => {
+      const filters = validateGeography({ city });
+      const [dashboard, impact] = await Promise.all([
+        this.dashboard(institutionId, filters),
+        this.impact(institutionId, filters, 'month'),
+      ]);
+      return { city, stats: dashboard.stats, impact: impact.stats };
+    }));
+    return { zones: results };
+  }
+
+  async excelReport(institutionId: string, filters: InstitutionGeography = {}) {
+    const [dashboard, impact, artisans] = await Promise.all([
+      this.dashboard(institutionId, filters),
+      this.impact(institutionId, filters, 'month'),
+      this.listArtisans(filters),
+    ]);
+    const rows = [
+      ['Indicateur', 'Valeur'],
+      ['Artisans suivis', dashboard.stats.artisans],
+      ['Bénéficiaires uniques', impact.stats.beneficiariesUnique],
+      ['Artisans accompagnés', impact.stats.artisansAccompanied],
+      ['Programmes réalisés', impact.stats.programsCompleted],
+      ['Candidatures acceptées', impact.stats.acceptedApplications],
+      ['Taux de réussite (%)', impact.stats.successRate],
+      ['Progression moyenne (%)', impact.stats.averageProgress],
+      [],
+      ['Période', 'Artisans', 'Candidatures', 'Acceptées', 'Formalisation', 'Programmes réalisés'],
+      ...impact.history.map((row) => [
+        row.label,
+        row.artisans,
+        row.applications,
+        row.acceptedApplications,
+        row.formalizations,
+        row.completedPrograms,
+      ]),
+      [],
+      ['Artisan', 'Ville', 'Arrondissement', 'Quartier'],
+      ...artisans.map((artisan) => [
+        artisan.name,
+        artisan.shops?.length ? artisan.shops.map((shop) => shop.city ?? '').join(' ; ') : artisan.city ?? '',
+        artisan.shops?.length ? artisan.shops.map((shop) => shop.district ?? '').join(' ; ') : artisan.district ?? '',
+        artisan.shops?.length ? artisan.shops.map((shop) => shop.neighborhood ?? '').join(' ; ') : artisan.neighborhood ?? '',
+      ]),
+    ];
+    const escapeXml = (value: unknown) => String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    const worksheet = rows.map((row) =>
+      `<Row>${row.map((value) => `<Cell><Data ss:Type="${typeof value === 'number' ? 'Number' : 'String'}">${escapeXml(value)}</Data></Cell>`).join('')}</Row>`,
+    ).join('');
+    return Buffer.from(
+      `<?xml version="1.0"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Worksheet ss:Name="Rapport institution"><Table>${worksheet}</Table></Worksheet>
+</Workbook>`,
+      'utf8',
+    );
   }
 
   async listArtisans(filters: InstitutionGeography = {}) {

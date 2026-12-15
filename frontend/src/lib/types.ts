@@ -523,6 +523,38 @@ export interface InstitutionDashboard {
   };
 }
 
+export interface InstitutionImpact {
+  period: 'month' | 'quarter' | 'year';
+  stats: {
+    beneficiariesUnique: number;
+    artisansAccompanied: number;
+    programsCompleted: number;
+    acceptedApplications: number;
+    successRate: number;
+    averageProgress: number;
+    pendingApplications: number;
+    rejectedApplications: number;
+    activePrograms: number;
+  };
+  history: {
+    period: string;
+    label: string;
+    artisans: number;
+    applications: number;
+    acceptedApplications: number;
+    formalizations: number;
+    completedPrograms: number;
+  }[];
+}
+
+export interface InstitutionComparison {
+  zones: {
+    city: string;
+    stats: InstitutionDashboard['stats'];
+    impact: InstitutionImpact['stats'];
+  }[];
+}
+
 export type ServiceStatus = 'draft' | 'pending_validation' | 'validation_requested' | 'approved' | 'rejected';
 
 export interface Service {
