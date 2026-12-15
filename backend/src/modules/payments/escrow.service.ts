@@ -2,11 +2,11 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { randomBytes } from 'node:crypto';
-import { Order, Payment, Listing } from '../../entities/index.js';
+import { Order, Payment, Listing, User } from '../../entities/index.js';
 import { ShopsService } from '../shops/shops.service.js';
 import { OrangeMoneyService } from './orange-money.service.js';
 import { IwomipayService, type IwomipayCardDetails, type IwomipayMethod, type IwomipayPaymentResult } from './iwomipay.service.js';
-import { calculateCollectedPlatformCommission } from './platform-commission.js';
+import { calculateCollectedCommissionBreakdown, getPlatformCommissionRate } from './platform-commission.js';
 import { InvoicesService } from '../invoices/invoices.service.js';
 
 /**
@@ -51,6 +51,15 @@ export class EscrowService {
     if (!payment) throw new NotFoundException('Paiement introuvable');
     if (payment.status !== 'pending') throw new BadRequestException('Ce paiement a déjà été traité');
     if (payment.iwomipayExternalId && payment.iwomipayInternalId) {
+      if (method === 'card') {
+        return {
+          externalId: payment.iwomipayExternalId,
+          internalId: payment.iwomipayInternalId,
+          redirectUrl: payment.iwomipayRedirectUrl,
+          status: 'PENDING' as const,
+          message: 'La vérification du statut carte n’est pas disponible dans le sandbox Iwomipay.',
+        };
+      }
       const previousResult = await this.iwomipayService.checkTransactionStatus(
         payment.iwomipayInternalId,
         payment.iwomipayExternalId,
@@ -137,6 +146,7 @@ export class EscrowService {
       throw new BadRequestException('Aucune transaction Iwomipay n’est associée à ce paiement');
     }
     if (payment.status === 'refunded') throw new BadRequestException('Ce paiement a été remboursé');
+    if (payment.method === 'card') return this.cardPaymentStatus(payment);
 
     const result = await this.iwomipayService.checkTransactionStatus(
       payment.iwomipayInternalId,
@@ -155,9 +165,24 @@ export class EscrowService {
     if (!payment || payment.iwomipayInternalId !== internalId) {
       throw new NotFoundException('Transaction Iwomipay introuvable');
     }
+    if (payment.method === 'card') return this.cardPaymentStatus(payment);
 
     const result = await this.iwomipayService.checkTransactionStatus(internalId, externalId);
     return this.applyIwomipayStatus(payment.orderId, internalId, result);
+  }
+
+  private cardPaymentStatus(payment: Payment) {
+    const isConfirmed = payment.status === 'confirmed' || payment.status === 'captured';
+    return {
+      success: true,
+      orderId: payment.orderId,
+      externalId: payment.iwomipayExternalId,
+      internalId: payment.iwomipayInternalId,
+      redirectUrl: payment.iwomipayRedirectUrl,
+      status: isConfirmed ? 'SUCCESS' as const : 'PENDING' as const,
+      paymentStatus: payment.status,
+      message: 'La vérification du statut carte n’est pas disponible dans le sandbox Iwomipay.',
+    };
   }
 
   private async applyIwomipayStatus(orderId: string, internalId: string, result: IwomipayPaymentResult) {
@@ -292,10 +317,24 @@ export class EscrowService {
       if (payment.status !== 'confirmed') throw new BadRequestException('Le paiement doit être confirmé avant le versement');
 
       // Intégration réelle : POST /v1/disbursement vers le numéro Mobile Money du vendeur.
-      const platformFee = calculateCollectedPlatformCommission(Number(order.totalPrice), payment.method);
+      const commissionRate = order.commissionRate == null
+        ? getPlatformCommissionRate()
+        : Number(order.commissionRate);
+      const partner = order.partnerId
+        ? await manager.findOne(User, {
+          where: { id: order.partnerId },
+          select: { id: true, partnerCommissionRate: true },
+        })
+        : null;
+      const { platformFee, partnerCommission } = calculateCollectedCommissionBreakdown(
+        Number(order.totalPrice),
+        payment.method,
+        partner?.partnerCommissionRate,
+        commissionRate,
+      );
       payment.status = 'captured';
       await manager.save(payment);
-      await manager.update(Order, orderId, { status: 'completed', platformFee });
+      await manager.update(Order, orderId, { status: 'completed', platformFee, partnerCommission });
       await this.shopsService.recordSuccessfulSale(order.sellerId);
       return payment;
     });

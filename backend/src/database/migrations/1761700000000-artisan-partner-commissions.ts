@@ -5,6 +5,7 @@ export class ArtisanPartnerCommissions1761700000000 implements MigrationInterfac
 
   async up(runner: QueryRunner): Promise<void> {
     await runner.query('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "partnerId" uuid');
+    await runner.query('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "partnerCommissionRate" numeric(5, 4)');
     await runner.query(`
       DO $$ BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'FK_users_partner_id') THEN
@@ -25,6 +26,7 @@ export class ArtisanPartnerCommissions1761700000000 implements MigrationInterfac
 
   async down(runner: QueryRunner): Promise<void> {
     await runner.query('ALTER TABLE "users" DROP CONSTRAINT IF EXISTS "FK_users_partner_id"');
+    await runner.query('ALTER TABLE "users" DROP COLUMN IF EXISTS "partnerCommissionRate"');
     await runner.query('ALTER TABLE "users" DROP COLUMN IF EXISTS "partnerId"');
     for (const table of ['orders', 'service_orders']) {
       await runner.query(`DROP INDEX IF EXISTS "IDX_${table}_partnerId"`);

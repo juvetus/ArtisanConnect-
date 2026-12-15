@@ -143,6 +143,12 @@ export class AdminController {
     return this.adminService.setUserActive(id, body.isActive);
   }
 
+  @Patch('users/:id/partner-commission')
+  updatePartnerCommission(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body('rate') rate: number | null) {
+    this.assertAdmin(user);
+    return this.adminService.setPartnerCommissionRate(id, rate);
+  }
+
   @Post('users/:id/send-password-reset')
   sendPasswordReset(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     this.assertAdmin(user);

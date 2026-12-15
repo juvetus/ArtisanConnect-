@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EscrowService } from './escrow.service.js';
-import { Order } from '../../entities/index.js';
+import { Order, Payment } from '../../entities/index.js';
 
 describe('EscrowService.disburse', () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -13,10 +13,16 @@ describe('EscrowService.disburse', () => {
       sellerId: 'seller-1',
       buyerConfirmedReception: true,
       totalPrice: 10000,
+      partnerId: 'partner-1',
+      commissionRate: 0.18,
     };
     const payment = { orderId: order.id, status: paymentStatus, method: 'momo' };
     const manager = {
-      findOne: vi.fn().mockResolvedValue(payment),
+      findOne: vi.fn((entity: unknown) =>
+        entity === Payment ? Promise.resolve(payment) : Promise.resolve({
+          id: 'partner-1',
+          partnerCommissionRate: 0.01,
+        })),
       save: vi.fn(async (value) => value),
       update: vi.fn(),
     };
@@ -37,7 +43,7 @@ describe('EscrowService.disburse', () => {
     return { service, manager, shopsService };
   }
 
-  it('records five percent only when a live platform payment is confirmed and released', async () => {
+  it('records the platform fee and partner share only when a live payment is released', async () => {
     vi.stubEnv('MOMO_MODE', 'live');
     vi.stubEnv('MOMO_TARGET_ENVIRONMENT', 'production');
     vi.stubEnv('MOMO_API_USER', 'api-user');
@@ -47,7 +53,11 @@ describe('EscrowService.disburse', () => {
 
     await service.disburse('order-1', 'buyer-1');
 
-    expect(manager.update).toHaveBeenCalledWith(Order, 'order-1', { status: 'completed', platformFee: 500 });
+    expect(manager.update).toHaveBeenCalledWith(Order, 'order-1', {
+      status: 'completed',
+      platformFee: 1800,
+      partnerCommission: 100,
+    });
     expect(shopsService.recordSuccessfulSale).toHaveBeenCalledWith('seller-1');
   });
 

@@ -698,6 +698,11 @@ function AdminUserRow({ member, english, roleLabel, changeRole, runAdminAction }
   changeRole: (member: User, role: Role) => Promise<void>;
   runAdminAction: (action: () => Promise<unknown>) => Promise<void>;
 }) {
+  const [partnerCommission, setPartnerCommission] = useState(
+    member.partnerCommissionRate === null || member.partnerCommissionRate === undefined
+      ? ''
+      : String(Number(member.partnerCommissionRate) * 100),
+  );
   const phone = member.whatsappPhone || member.phone;
   const roleName = roleLabel(member.role);
   const emailSubject = english
@@ -788,6 +793,37 @@ function AdminUserRow({ member, english, roleLabel, changeRole, runAdminAction }
             <p key={label}><strong>{label} :</strong> {value === null || value === undefined ? (english ? 'Not provided' : 'Non renseigné') : value ? (english ? 'Yes' : 'Oui') : (english ? 'No' : 'Non')}</p>
           ))}
         </div>
+        {member.role === 'institution' ? (
+          <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-4">
+            <label htmlFor={`partner-commission-${member.id}`} className="block text-sm font-medium text-amber-900">
+              {english ? 'Partner commission rate (%)' : 'Taux de commission partenaire (%)'}
+            </label>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <input
+                id={`partner-commission-${member.id}`}
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                value={partnerCommission}
+                onChange={(event) => setPartnerCommission(event.target.value)}
+                placeholder={english ? 'No commission' : 'Aucune commission'}
+                className="w-36 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => void runAdminAction(async () => {
+                  const normalized = partnerCommission.trim() ? Number(partnerCommission) / 100 : null;
+                  await api.adminSetPartnerCommission(member.id, normalized);
+                })}
+                className="rounded-md bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-800"
+              >
+                {english ? 'Save commission' : 'Enregistrer le taux'}
+              </button>
+              <p className="text-xs text-stone-600">{english ? 'Leave empty for institutions that receive no commission.' : 'Laissez vide pour les institutions qui ne reçoivent aucune commission.'}</p>
+            </div>
+          </div>
+        ) : null}
         <div className="mt-4 flex flex-wrap gap-3">
           <button type="button" onClick={() => void sendPasswordReset()} className="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800">{english ? 'Send password change link' : 'Envoyer le lien de changement de mot de passe'}</button>
           <a href={`mailto:${member.email}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`} className="rounded-md bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-800">{english ? 'Relaunch by email' : 'Relancer par e-mail'}</a>

@@ -51,6 +51,38 @@ describe('AdminService.onModuleInit', () => {
     expect(users.save).toHaveBeenCalledOnce();
   });
 
+  describe('AdminService partner commission', () => {
+    it('stores a nullable commission rate only for institutional partners', async () => {
+      const institution = {
+        id: 'partner-1',
+        role: 'institution',
+        partnerCommissionRate: null,
+      };
+      const { service, users } = createAdminService(institution);
+
+      await expect(service.setPartnerCommissionRate('partner-1', 0.02)).resolves.toMatchObject({
+        partnerCommissionRate: 0.02,
+      });
+      expect(users.save).toHaveBeenCalledWith(expect.objectContaining({
+        id: 'partner-1',
+        partnerCommissionRate: 0.02,
+      }));
+
+      await expect(service.setPartnerCommissionRate('partner-1', null)).resolves.toMatchObject({
+        partnerCommissionRate: null,
+      });
+    });
+
+    it('rejects a commission rate outside 0 to 100 percent', async () => {
+      const { service } = createAdminService({
+        id: 'partner-1',
+        role: 'institution',
+        partnerCommissionRate: null,
+      });
+      await expect(service.setPartnerCommissionRate('partner-1', 1.1)).rejects.toThrow('0 % et 100 %');
+    });
+  });
+
   it('verifies an existing admin account without changing its password', async () => {
     const { service, users } = createAdminService({
       id: 'admin-id',

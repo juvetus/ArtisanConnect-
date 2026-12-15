@@ -186,6 +186,18 @@ export class AdminService implements OnModuleInit {
     });
   }
 
+  async setPartnerCommissionRate(id: string, rate: number | null) {
+    const user = await this.users.findOne({ where: { id } });
+    if (!user || user.role !== 'institution') {
+      throw new BadRequestException('Ce compte n’est pas un partenaire institutionnel.');
+    }
+    if (rate !== null && (!Number.isFinite(rate) || rate < 0 || rate > 1)) {
+      throw new BadRequestException('Le taux doit être compris entre 0 % et 100 %.');
+    }
+    user.partnerCommissionRate = rate;
+    return this.users.save(user);
+  }
+
   async createUser(data: {
     name: string;
     email: string;

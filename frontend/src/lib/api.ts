@@ -345,6 +345,9 @@ export const api = {
   adminSetUserStatus: (id: string, isActive: boolean) =>
     patch<User>(`/admin/users/${id}/status`, { isActive }),
 
+  adminSetPartnerCommission: (id: string, rate: number | null) =>
+    patch<User>(`/admin/users/${id}/partner-commission`, { rate }),
+
   adminSendPasswordReset: (id: string) =>
     post<{ success: boolean; message: string }>(`/admin/users/${id}/send-password-reset`, {}),
 

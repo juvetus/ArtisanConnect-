@@ -195,6 +195,7 @@ export interface User {
   district?: string | null;
   neighborhood?: string | null;
   partnerId?: string | null;
+  partnerCommissionRate?: number | null;
   id: string;
   email: string;
   name: string;

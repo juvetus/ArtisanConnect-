@@ -9,6 +9,7 @@ import { User } from '../../entities/user.entity.js';
 import { ServicePayment } from '../../entities/service-payment.entity.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { calculateCollectedCommissionBreakdown, getPlatformCommissionRate, isLivePlatformPayment } from '../payments/platform-commission.js';
 
 @Injectable()
 export class ServiceOrdersService {
@@ -90,6 +91,9 @@ export class ServiceOrdersService {
         clientId,
         artisanId: service.artisan.id,
         serviceId: service.id,
+        partnerId: service.artisan.partnerId,
+        partnerCommission: 0,
+        commissionRate: getPlatformCommissionRate(),
         projectObjective: data.projectObjective.trim(),
         options: data.options ?? {},
         inspirationLinks: data.inspirationLinks?.trim() || null,
@@ -619,7 +623,37 @@ export class ServiceOrdersService {
 
     order.status = accepted ? 'completed' : 'in_progress';
     order.deliveryFeedback = accepted ? null : feedback!.trim();
-    if (accepted) order.completedAt = new Date();
+    if (accepted) {
+      order.completedAt = new Date();
+      const payments = await this.paymentsRepository.find({ where: { orderId, status: 'paid' } });
+      const livePayments = payments.filter((payment) => isLivePlatformPayment(payment.method));
+      const partner = order.partnerId
+        ? await this.usersRepository.findOne({
+          where: { id: order.partnerId },
+          select: { id: true, partnerCommissionRate: true },
+        })
+        : null;
+      const commission = [...new Set(livePayments.map((payment) => payment.method))].reduce(
+        (total, method) => {
+          const amount = livePayments
+            .filter((payment) => payment.method === method)
+            .reduce((sum, payment) => sum + Number(payment.amount), 0);
+          const breakdown = calculateCollectedCommissionBreakdown(
+            amount,
+            method,
+            partner?.partnerCommissionRate,
+            order.commissionRate == null ? getPlatformCommissionRate() : Number(order.commissionRate),
+          );
+          return {
+            platformFee: total.platformFee + breakdown.platformFee,
+            partnerCommission: total.partnerCommission + breakdown.partnerCommission,
+          };
+        },
+        { platformFee: 0, partnerCommission: 0 },
+      );
+      order.platformFee = commission.platformFee;
+      order.partnerCommission = commission.partnerCommission;
+    }
     const savedOrder = await this.ordersRepository.save(order);
 
     try {
