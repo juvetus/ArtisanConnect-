@@ -17,6 +17,7 @@ export interface CollectedNotice {
 
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 const logger = new Logger('OpportunitySources');
+const USER_AGENT = 'Mozilla/5.0 (compatible; ArtisanConnect-OpportunityWatch/1.0; +https://artisanconnect.africa)';
 
 export function parseArmp(html: string): CollectedNotice[] {
   const $ = load(html);
@@ -52,10 +53,10 @@ export function parseArmp(html: string): CollectedNotice[] {
   return notices;
 }
 
-export function parseUngm(html: string): { notices: CollectedNotice[]; total: number } {
+export function parseUngm(html: string): { notices: CollectedNotice[]; total: number | null } {
   const $ = load(html);
   const totalMatch = html.match(/var noticeTotal\s*=\s*"(\d+)"/);
-  if (!totalMatch) throw new Error('UNGM : nombre de résultats absent, structure modifiée');
+  const total = totalMatch ? Number(totalMatch[1]) : null;
   const notices: CollectedNotice[] = [];
   $('.tableRow[data-noticeid]').each((_, row) => {
     const item = $(row);
@@ -76,8 +77,11 @@ export function parseUngm(html: string): { notices: CollectedNotice[]; total: nu
       deadline: deadline && Number.isFinite(deadline.getTime()) ? deadline : null,
     });
   });
-  if (Number(totalMatch[1]) > 0 && !notices.length) throw new Error('UNGM : avis attendus mais absents');
-  return { notices, total: Number(totalMatch[1]) };
+  if (!totalMatch && !notices.length && /access denied|internal error|object moved|maintenance/i.test(clean($('body').text()))) {
+    throw new Error('UNGM : structure de réponse modifiée ou accès refusé');
+  }
+  if (total !== null && total > 0 && !notices.length) throw new Error('UNGM : avis attendus mais absents');
+  return { notices, total };
 }
 
 export function parseSangobids(html: string): CollectedNotice[] {
@@ -132,7 +136,7 @@ export async function fetchSource(url: string, init?: RequestInit): Promise<{ ht
 async function fetchSourceOnce(url: string, init?: RequestInit): Promise<{ html: string; response: Response }> {
   const response = await fetch(url, {
     ...init, redirect: 'error', signal: AbortSignal.timeout(25000),
-    headers: { 'User-Agent': 'ArtisanConnect-OpportunityWatch/1.0', ...init?.headers },
+    headers: { 'User-Agent': USER_AGENT, ...init?.headers },
   });
   if (!response.ok) throw new Error(`Source HTTP ${response.status}`);
   const contentType = response.headers.get('content-type') ?? '';
@@ -184,7 +188,11 @@ export async function collectSource(source: SourceKey): Promise<CollectedNotice[
       });
       const result = parseUngm(html);
       notices.push(...result.notices);
-      if ((page + 1) * 15 >= result.total) break;
+      if (result.total !== null) {
+        if ((page + 1) * 15 >= result.total) break;
+      } else if (result.notices.length < 15) {
+        break;
+      }
     }
   } else {
     throw new Error(`Connecteur non pris en charge : ${String(source)}`);

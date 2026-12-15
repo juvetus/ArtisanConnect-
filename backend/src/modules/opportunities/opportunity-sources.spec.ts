@@ -45,6 +45,17 @@ describe('opportunity source parsers', () => {
     expect(() => parseUngm('<html>Access denied</html>')).toThrow('structure');
   });
 
+  it('accepts the current UNGM response without a total and continues by page size', () => {
+    const rows = Array.from({ length: 15 }, (_, index) => `
+      <div class="tableRow" data-noticeid="${index + 1}">
+        <div class="resultTitle"><span class="ungm-title">Notice ${index + 1}</span></div>
+        <div class="resultAgency">UNICEF</div>
+      </div>`).join('');
+    const result = parseUngm(rows);
+    expect(result.total).toBeNull();
+    expect(result.notices).toHaveLength(15);
+  });
+
   it('handles fractional GMT hours used by UNGM without treating decimals as minutes', () => {
     const result = parseUngm(`<div class="tableRow" data-noticeid="100"><div class="resultTitle"><span class="ungm-title">Test</span></div><div class="deadline"><span>15-Nov-2030 23:59 (GMT 5.50)</span></div></div><script>var noticeTotal = "1";</script>`);
     expect(result.notices[0].deadline?.toISOString()).toBe('2030-11-15T18:29:00.000Z');
@@ -87,6 +98,17 @@ describe('opportunity source parsers', () => {
     await expect(fetchSource('https://www.ungm.org/Public/Notice/Search', { method: 'POST' })).rejects.toThrow('Timed out');
     await expect(fetchSource('https://armp.cm/')).rejects.toThrow('Network failure');
     expect(mock).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses an identifiable browser user agent for public source requests', async () => {
+    const mock = vi.fn().mockResolvedValue(new Response('ok', {
+      headers: { 'Content-Type': 'text/html' },
+    }));
+    vi.stubGlobal('fetch', mock);
+
+    await fetchSource('https://www.ungm.org/Public/Notice');
+
+    expect(mock.mock.calls[0][1].headers['User-Agent']).toContain('ArtisanConnect-OpportunityWatch/1.0');
   });
 
   it('collects only factual SangoBids URL labels and keeps unknown deadline times unset', () => {
