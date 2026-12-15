@@ -19,7 +19,7 @@ const geistSans = Geist({
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://artisanconnect.africa';
 const siteName = 'ArtisanConnect';
 const siteDescription =
-  'Marketplace artisanale au Cameroun : trouvez des artisans, achetez des produits artisanaux et demandez des services locaux en ligne.';
+  'La plateforme nationale de référencement, de qualification et d’accès au marché des artisans et PME du Cameroun.';
 const siteKeywords = [
   'marketplace artisanale Cameroun',
   'artisans Cameroun',

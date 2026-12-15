@@ -51,7 +51,7 @@ export const TRANSLATIONS = {
     announcements_count: '{count} annonce(s)',
     filter_women_active: 'Filtre Créatrices locales actif',
     filter_coop_active: 'Filtre Coopératives & GIC actif',
-    home_market_badge: 'La plateforme des artisans au Cameroun',
+    home_market_badge: 'La plateforme nationale de référencement, de qualification et d’accès au marché des artisans et PME du Cameroun.',
     home_market_title: 'Trouvez, commandez et suivez un artisan.',
     home_market_subtitle: 'Recherchez un artisan, comparez les profils et les devis, puis suivez votre projet jusqu’à sa réalisation.',
     home_cta_find_artisan: 'Trouver un artisan',
@@ -386,7 +386,7 @@ export const TRANSLATIONS = {
     institution_program_closed: 'Clôturé (Fermé)',
 
     // Footer
-    footer_tagline: 'La plateforme des artisans au Cameroun.',
+    footer_tagline: 'La plateforme nationale de référencement, de qualification et d’accès au marché des artisans et PME du Cameroun.',
     footer_clients: 'Pour les clients',
     footer_artisans: 'Pour les artisans',
     footer_organizations: 'Entreprises & institutions',
@@ -534,7 +534,7 @@ export const TRANSLATIONS = {
     announcements_count: '{count} listing(s)',
     filter_women_active: 'Women Artisans filter active',
     filter_coop_active: 'Cooperatives filter active',
-    home_market_badge: 'Cameroonian artisan marketplace',
+    home_market_badge: 'The national platform for the listing, qualification and market access of artisans and SMEs in Cameroon.',
     home_market_title: 'Find, order from and follow an artisan.',
     home_market_subtitle: 'Search for an artisan, compare profiles and quotes, then follow your project through to completion.',
     home_cta_find_artisan: 'Find an artisan',
@@ -869,7 +869,7 @@ export const TRANSLATIONS = {
     institution_program_closed: 'Closed (Ended)',
 
     // Footer
-    footer_tagline: 'The platform for artisans in Cameroon.',
+    footer_tagline: 'The national platform for the listing, qualification and market access of artisans and SMEs in Cameroon.',
     footer_clients: 'For customers',
     footer_artisans: 'For artisans',
     footer_organizations: 'Businesses & institutions',
