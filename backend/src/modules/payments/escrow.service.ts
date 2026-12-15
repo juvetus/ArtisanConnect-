@@ -139,11 +139,14 @@ export class EscrowService {
   }
 
   async checkNotchPayStatus(orderIdOrReference: string, requesterId: string) {
+    const isOrderId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(orderIdOrReference);
     const payment = await this.dataSource.getRepository(Payment).findOne({
-      where: [
-        { orderId: orderIdOrReference },
-        { notchpayReference: orderIdOrReference },
-      ],
+      where: isOrderId
+        ? [
+            { orderId: orderIdOrReference },
+            { notchpayReference: orderIdOrReference },
+          ]
+        : { notchpayReference: orderIdOrReference },
     });
     if (!payment) throw new NotFoundException('Paiement introuvable');
     const order = await this.ordersRepository.findOne({ where: { id: payment.orderId } });

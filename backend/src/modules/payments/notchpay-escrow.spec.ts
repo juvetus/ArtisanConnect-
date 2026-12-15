@@ -116,10 +116,7 @@ describe('EscrowService Notch Pay callbacks', () => {
     const status = await service.checkNotchPayStatus('notchpay-card', 'buyer-card');
 
     expect(paymentRepository.findOne).toHaveBeenCalledWith({
-      where: [
-        { orderId: 'notchpay-card' },
-        { notchpayReference: 'notchpay-card' },
-      ],
+      where: { notchpayReference: 'notchpay-card' },
     });
     expect(status).toMatchObject({
       status: 'PENDING',
