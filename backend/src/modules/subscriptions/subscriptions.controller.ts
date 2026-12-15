@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Headers, Param, Patch, Post, RawBody, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Param, Patch, Post, RawBody, UseGuards } from '@nestjs/common';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { Public } from '../auth/public.decorator.js';
 import { AdminPanelGuard } from '../auth/admin-panel.guard.js';
@@ -45,9 +45,19 @@ export class SubscriptionsController {
   async createSubscription(
     @CurrentUser() user: AuthUser,
     @Param('planId') planId: string,
-    @Body() body: { payerPhone?: string; promotionCode?: string },
+    @Body() body: { payerPhone?: string; promotionCode?: string; paymentMethod?: 'momo' | 'orange_money' },
   ) {
-    return this.subscriptionsService.createSubscription(user.id, planId, body.payerPhone, body.promotionCode);
+    if (body.paymentMethod && !['momo', 'orange_money'].includes(body.paymentMethod)) {
+      throw new BadRequestException('Moyen de paiement abonnement invalide');
+    }
+    return this.subscriptionsService.createSubscription(
+      user.id,
+      planId,
+      body.payerPhone,
+      body.promotionCode,
+      'notchpay',
+      body.paymentMethod ?? 'momo',
+    );
   }
 
   @Post('confirm/:referenceId')

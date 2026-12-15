@@ -183,6 +183,24 @@ describe('SubscriptionsService', () => {
       expect(momo.initiateCollectionPayment).not.toHaveBeenCalled();
     });
 
+    it('uses the Orange Money channel for an Orange subscription', async () => {
+      const { service, notchPay, momo } = pilotFixture();
+      await service.createSubscription(
+        'artisan-1',
+        'plan-1',
+        '237690000000',
+        'PILOTE2026',
+        'notchpay',
+        'orange_money',
+      );
+
+      expect(notchPay.initializePayment).toHaveBeenCalledWith(expect.objectContaining({
+        method: 'orange_money',
+        customer: { phone: '237690000000' },
+      }));
+      expect(momo.initiateCollectionPayment).not.toHaveBeenCalled();
+    });
+
     it('confirms a Notch Pay subscription by transaction reference', async () => {
       const { service, repository, notchPay } = pilotFixture();
       repository.findOne.mockResolvedValue({

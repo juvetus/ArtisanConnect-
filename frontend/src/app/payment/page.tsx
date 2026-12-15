@@ -25,6 +25,7 @@ function PaymentPageContent() {
   const [plans, setPlans] = useState<Array<{ id: string; name: string; price: number; currency: string; durationDays: number; description?: string | null }>>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
   const [payerPhone, setPayerPhone] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<'momo' | 'orange_money'>('momo');
   const currentPayerPhone = payerPhone ?? user?.phone ?? '';
   const [promotionCode, setPromotionCode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -88,7 +89,7 @@ function PaymentPageContent() {
     setMessage('');
 
     try {
-      const result = await api.createSubscription(selectedPlanId, currentPayerPhone, promotionCode.trim() || undefined);
+      const result = await api.createSubscription(selectedPlanId, currentPayerPhone, paymentMethod, promotionCode.trim() || undefined);
       trackEvent('subscription_created', { targetId: selectedPlanId, label: plans.find((plan) => plan.id === selectedPlanId)?.name });
       if (result.redirectUrl) {
         window.location.assign(result.redirectUrl);
@@ -166,8 +167,23 @@ function PaymentPageContent() {
             {!MOBILE_MONEY_ENABLED ? 'Paiement mobile bientôt disponible.' : MOBILE_MONEY_TEST_MODE ? 'Sandbox/mock : aucune somme réelle ne sera encaissée. N’effectuez pas de transfert réel à la suite de ce test.' : 'Suivez les instructions de paiement et vérifiez la confirmation avant de considérer la transaction comme réglée.'}
           </p>
 
+          <fieldset className="mt-5">
+            <legend className="block text-sm font-medium text-stone-800">Moyen de paiement</legend>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {([
+                ['momo', 'MTN MoMo'],
+                ['orange_money', 'Orange Money'],
+              ] as const).map(([value, label]) => (
+                <label key={value} className={`cursor-pointer rounded-md border px-3 py-2 text-sm ${paymentMethod === value ? 'border-amber-600 bg-amber-50 font-medium text-amber-950' : 'border-stone-200 bg-white text-stone-700'}`}>
+                  <input type="radio" name="subscription-payment-method" value={value} checked={paymentMethod === value} onChange={() => setPaymentMethod(value)} className="mr-2" />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
           <label htmlFor="payerPhone" className="mt-5 block text-sm font-medium text-stone-800">
-            Numéro MoMo
+            {paymentMethod === 'momo' ? 'Numéro MTN MoMo' : 'Numéro Orange Money'}
           </label>
           <input
             id="payerPhone"
@@ -175,7 +191,7 @@ function PaymentPageContent() {
             value={currentPayerPhone}
             onChange={(event) => setPayerPhone(event.target.value)}
             disabled={!MOBILE_MONEY_ENABLED}
-            placeholder="Ex: 237699000000"
+            placeholder={paymentMethod === 'momo' ? 'Ex: 237670000000' : 'Ex: 237690000000'}
             className="mt-2 w-full rounded-md border border-stone-200 px-3 py-2 text-sm outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-100"
           />
 

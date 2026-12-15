@@ -279,7 +279,7 @@ export const api = {
   getSubscriptionCapabilities: () => request<{ promotionPilotEnabled: boolean }>('/subscriptions/capabilities'),
   activateSubscriptionWithPromotion: (planId: string, promotionCode: string) => post<{ id: string; status: string; paymentStatus: 'pending' | 'not_required'; amount: number; discountPercent: number }>('/subscriptions/activate-promotion/' + planId, { promotionCode }),
 
-  createSubscription: (planId: string, payerPhone: string, promotionCode?: string) => post<{ id: string; status: string; paymentReference?: string | null; redirectUrl?: string | null; amount: number; currency: string; planId: string; discountPercent?: number; originalAmount?: number }>('/subscriptions/create/' + planId, { payerPhone, promotionCode }),
+  createSubscription: (planId: string, payerPhone: string, paymentMethod: 'momo' | 'orange_money', promotionCode?: string) => post<{ id: string; status: string; paymentReference?: string | null; redirectUrl?: string | null; amount: number; currency: string; planId: string; discountPercent?: number; originalAmount?: number }>('/subscriptions/create/' + planId, { payerPhone, paymentMethod, promotionCode }),
 
   confirmSubscriptionPayment: (referenceId: string) =>
     post<{ id: string; status: string; paymentReference?: string | null; amount: number; currency: string; planId: string }>(`/subscriptions/confirm/${encodeURIComponent(referenceId)}`),

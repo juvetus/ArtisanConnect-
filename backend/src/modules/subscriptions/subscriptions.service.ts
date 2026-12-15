@@ -175,7 +175,14 @@ export class SubscriptionsService {
     return this.createSubscription(userId, planId, undefined, promotionCode.trim(), 'promotion_pilot');
   }
 
-  async createSubscription(userId: string, planId: string, payerPhone?: string, promotionCode?: string, provider: 'notchpay' | 'promotion_pilot' = 'notchpay'): Promise<Subscription & { redirectUrl?: string | null; discountPercent?: number; originalAmount?: number }> {
+  async createSubscription(
+    userId: string,
+    planId: string,
+    payerPhone?: string,
+    promotionCode?: string,
+    provider: 'notchpay' | 'promotion_pilot' = 'notchpay',
+    paymentMethod: 'momo' | 'orange_money' = 'momo',
+  ): Promise<Subscription & { redirectUrl?: string | null; discountPercent?: number; originalAmount?: number }> {
     return this.dataSource.transaction(async (manager) => {
       const plan = await manager.findOne(SubscriptionPlan, { where: { id: planId } });
       if (!plan || !plan.isActive) throw new NotFoundException('Plan introuvable ou inactif');
@@ -255,7 +262,7 @@ export class SubscriptionsService {
         result = await this.notchPayService.initializePayment({
             amount,
             reference,
-            method: 'momo',
+            method: paymentMethod,
             customer: { phone: normalizedPhone },
             description: `Abonnement ArtisanConnect ${plan.name}`,
           });
