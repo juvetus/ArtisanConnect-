@@ -161,6 +161,15 @@ function ProposalCard({ proposal, busy, en, message, onMessage, onRun }: {
         <button type="button" disabled={busy} onClick={() => void onRun(() => api.reviewGroupProposal(proposal.id, 'reject'), en ? 'Proposal rejected.' : 'Proposition rejetée.')} className="rounded-md border border-red-300 px-4 py-2 text-sm text-red-700 disabled:opacity-50">{en ? 'Reject' : 'Rejeter'}</button>
       </div>}
       {proposal.status === 'approved' && <div className="space-y-3">
+        <button type="button" disabled={busy} onClick={() => {
+          const recruitmentUrl = new URL('/artisan-interest', window.location.origin);
+          recruitmentUrl.searchParams.set('sourceProposalId', proposal.id);
+          onMessage(en
+            ? `Are you an artisan interested in joining ArtisanConnect? Submit your professional details for review. An administrator will review your application before sending an invitation.\n${recruitmentUrl.toString()}`
+            : `Vous êtes artisan et souhaitez rejoindre ArtisanConnect ? Transmettez vos informations professionnelles pour examen. Un administrateur étudiera votre candidature avant tout envoi d’invitation.\n${recruitmentUrl.toString()}`);
+        }} className="rounded-md border border-amber-300 px-4 py-2 text-sm text-amber-900 disabled:opacity-50">
+          {en ? 'Use artisan recruitment message' : 'Insérer l’appel à artisans'}
+        </button>
         <label className="block text-sm">{en ? 'Request message' : 'Message de demande'}<textarea className="field mt-1" rows={4} value={message} onChange={(event) => onMessage(event.target.value)} placeholder={en ? 'Hello, we would like to share an ArtisanConnect request...' : 'Bonjour, nous souhaitons partager une demande ArtisanConnect...'} /></label>
         <button type="button" disabled={busy || !message.trim()} onClick={() => void onRun(() => api.prepareGroupRequest(proposal.id, message), en ? 'Request prepared. Open the group and send it manually.' : 'Demande préparée. Ouvrez le groupe et envoyez-la manuellement.')} className="rounded-md bg-amber-700 px-4 py-2 text-sm text-white disabled:opacity-50">{en ? 'Confirm and prepare request' : 'Confirmer et préparer la demande'}</button>
       </div>}

@@ -38,11 +38,24 @@ describe('CustomerRequestsService', () => {
     expect(wrongTrade).toBe(0);
   });
 
+  const updateBuilder = {
+    update: vi.fn(),
+    set: vi.fn(),
+    where: vi.fn(),
+    andWhere: vi.fn(),
+    execute: vi.fn(),
+  };
+  updateBuilder.update.mockReturnValue(updateBuilder);
+  updateBuilder.set.mockReturnValue(updateBuilder);
+  updateBuilder.where.mockReturnValue(updateBuilder);
+  updateBuilder.andWhere.mockReturnValue(updateBuilder);
+
   const requests = {
     create: vi.fn(),
     save: vi.fn(),
     find: vi.fn(),
     findOne: vi.fn(),
+    createQueryBuilder: vi.fn(() => updateBuilder),
   };
   const users = {
     findOne: vi.fn(),
@@ -66,6 +79,7 @@ describe('CustomerRequestsService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     users.find.mockResolvedValue([]);
+    updateBuilder.execute.mockResolvedValue({ affected: 1 });
     service = new CustomerRequestsService(
       requests as never,
       users as never,
@@ -111,6 +125,64 @@ describe('CustomerRequestsService', () => {
       recipientId: 'artisan-1',
       relatedId: request.id,
     }));
+  });
+
+  it('automatically distributes only when trade and city produce a strong match', async () => {
+    const request = {
+      id: 'request-auto-distribution',
+      requestType: 'personal',
+      status: 'new',
+      category: 'menuiserie',
+      city: 'Douala',
+      neighborhood: null,
+      description: 'Je souhaite une table en bois fabriquée sur mesure.',
+      budgetMin: null,
+      budgetMax: null,
+      requestedDate: null,
+      contactedArtisanIds: [],
+    };
+    requests.findOne.mockResolvedValue(request);
+    users.find.mockResolvedValue([{ id: 'artisan-1', role: 'artisan', isActive: true, location: 'Douala' }]);
+    shops.find.mockResolvedValue([]);
+    listings.find.mockResolvedValue([{ sellerId: 'artisan-1', category: 'menuiserie', status: 'active', type: 'service', price: 100000 }]);
+    services.find.mockResolvedValue([]);
+    requests.save.mockImplementation(async (value) => value);
+
+    await expect(service.autoDistributeForQualification(request.id, true)).resolves.toMatchObject({
+      status: 'completed',
+      confidence: 81,
+      candidateCount: 1,
+    });
+    expect(request.contactedArtisanIds).toEqual(['artisan-1']);
+    expect(notifications.notify).toHaveBeenCalledOnce();
+  });
+
+  it('keeps low-confidence artisan matches for admin review', async () => {
+    const request = {
+      id: 'request-weak-match',
+      requestType: 'personal',
+      status: 'new',
+      category: 'menuiserie',
+      city: 'Douala',
+      neighborhood: null,
+      description: 'Je souhaite une table en bois fabriquée sur mesure.',
+      budgetMin: null,
+      budgetMax: null,
+      requestedDate: null,
+      contactedArtisanIds: [],
+    };
+    requests.findOne.mockResolvedValue(request);
+    users.find.mockResolvedValue([{ id: 'artisan-1', role: 'artisan', isActive: true, location: 'Yaoundé' }]);
+    shops.find.mockResolvedValue([]);
+    listings.find.mockResolvedValue([{ sellerId: 'artisan-1', category: 'menuiserie', status: 'active', type: 'service', price: 100000 }]);
+    services.find.mockResolvedValue([]);
+
+    await expect(service.autoDistributeForQualification(request.id, true)).resolves.toMatchObject({
+      status: 'review_required',
+      confidence: 61,
+      candidateCount: 1,
+    });
+    expect(notifications.notify).not.toHaveBeenCalled();
   });
 
   it('lists only real targeted requests older than 24 hours with unanswered artisans', async () => {
@@ -167,6 +239,96 @@ describe('CustomerRequestsService', () => {
     });
 
     await expect(service.remindUnansweredArtisans('request-recent')).rejects.toThrow('après 24 heures');
+    expect(notifications.notify).not.toHaveBeenCalled();
+  });
+
+  it('automatically reminds non-responding artisans at most twice and only 24 hours apart', async () => {
+    requests.find.mockResolvedValue([{
+      id: 'request-auto-reminder',
+      status: 'contacted',
+      requestType: 'personal',
+      isDemo: false,
+      createdAt: new Date(Date.now() - 48 * 60 * 60 * 1000),
+      contactedArtisanIds: ['artisan-1'],
+      responses: [],
+      automaticReminderCount: 0,
+      lastAutomaticReminderAt: null,
+      category: 'menuiserie',
+      city: 'Douala',
+      neighborhood: 'Akwa',
+    }]);
+
+    await expect(service.processAutomaticFollowUps(true)).resolves.toEqual({
+      eligibleRequests: 1,
+      notifiedRequests: 1,
+      notifiedArtisans: 1,
+      failedNotifications: 0,
+      actions: [{
+        requestId: 'request-auto-reminder',
+        eligibleArtisans: 1,
+        notifiedArtisans: 1,
+        failedNotifications: 0,
+      }],
+    });
+    expect(updateBuilder.execute).toHaveBeenCalledOnce();
+    expect(notifications.notify).toHaveBeenCalledWith(expect.objectContaining({
+      recipientId: 'artisan-1',
+      relatedId: 'request-auto-reminder',
+    }));
+    expect(requests.find).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ automaticReminderCount: expect.anything() }),
+    }));
+  });
+
+  it('records follow-up candidates in shadow mode without sending or claiming reminders', async () => {
+    requests.find.mockResolvedValue([{
+      id: 'request-shadow',
+      status: 'contacted',
+      requestType: 'personal',
+      isDemo: false,
+      createdAt: new Date(Date.now() - 48 * 60 * 60 * 1000),
+      contactedArtisanIds: ['artisan-1'],
+      responses: [],
+      automaticReminderCount: 0,
+      lastAutomaticReminderAt: null,
+    }]);
+
+    await expect(service.processAutomaticFollowUps(false)).resolves.toMatchObject({
+      eligibleRequests: 1,
+      notifiedRequests: 0,
+      notifiedArtisans: 0,
+      actions: [{
+        requestId: 'request-shadow',
+        eligibleArtisans: 1,
+        notifiedArtisans: 0,
+        failedNotifications: 0,
+      }],
+    });
+    expect(updateBuilder.execute).not.toHaveBeenCalled();
+    expect(notifications.notify).not.toHaveBeenCalled();
+  });
+
+  it('does not repeat an automatic reminder inside the 24-hour cooldown', async () => {
+    requests.find.mockResolvedValue([{
+      id: 'request-cooldown',
+      status: 'contacted',
+      requestType: 'personal',
+      isDemo: false,
+      createdAt: new Date(Date.now() - 48 * 60 * 60 * 1000),
+      contactedArtisanIds: ['artisan-1'],
+      responses: [],
+      automaticReminderCount: 1,
+      lastAutomaticReminderAt: new Date(),
+    }]);
+
+    await expect(service.processAutomaticFollowUps(true)).resolves.toEqual({
+      eligibleRequests: 0,
+      notifiedRequests: 0,
+      notifiedArtisans: 0,
+      failedNotifications: 0,
+      actions: [],
+    });
+    expect(notifications.hasRecent).not.toHaveBeenCalled();
     expect(notifications.notify).not.toHaveBeenCalled();
   });
 
@@ -302,7 +464,7 @@ describe('CustomerRequestsService', () => {
     expect(requests.save).not.toHaveBeenCalled();
   });
 
-  it('permet à l’admin de choisir des artisans correspondants pour un brief B2B', async () => {
+  it('distribue un brief B2B via l’agent avec une notification adaptée', async () => {
     const request = {
       id: 'request-b2b',
       clientId: 'client-1',
@@ -327,13 +489,14 @@ describe('CustomerRequestsService', () => {
     services.find.mockResolvedValue([]);
     serviceReviews.find.mockResolvedValue([]);
 
-    const result = await service.assignBusinessArtisans('request-b2b', ['artisan-1']);
+    const result = await service.distributeForAgent('request-b2b', ['artisan-1']);
 
-    expect(result).toEqual({ success: true, contactedArtisanIds: ['artisan-1'] });
+    expect(result).toEqual({ success: true, contactedArtisanIds: ['artisan-1'], alreadyDistributed: false });
     expect(request).toMatchObject({ status: 'contacted', contactedArtisanIds: ['artisan-1'] });
     expect(notifications.notify).toHaveBeenCalledWith(expect.objectContaining({
       recipientId: 'artisan-1',
       title: 'Nouvelle opportunité professionnelle B2B',
+      content: expect.stringContaining('Brief B2B de Hôtel Central'),
       relatedId: 'request-b2b',
     }));
   });

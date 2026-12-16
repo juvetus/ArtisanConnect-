@@ -65,6 +65,12 @@ export class CustomerRequest {
   @Column('simple-array', { nullable: true })
   contactedArtisanIds: string[];
 
+  @Column({ type: 'integer', default: 0 })
+  automaticReminderCount: number;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  lastAutomaticReminderAt: Date | null;
+
   @Column({ type: 'jsonb', default: [] })
   responses: { artisanId: string; price?: number; days?: number; message: string; status?: 'accepted' | 'rejected'; createdAt: string; updatedAt?: string }[];
 

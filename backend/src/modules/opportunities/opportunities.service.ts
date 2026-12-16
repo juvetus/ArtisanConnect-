@@ -13,6 +13,9 @@ import { isFormalized, normalizeAiTrades, OPPORTUNITY_TRADES, parseDeadline, req
 import { AUTOMATIC_SOURCE_KEYS, collectSource, WATCH_SOURCES } from './opportunity-sources.js';
 import { buildOpportunityFingerprint, shouldAlertRepeatedFailure } from './opportunity-dedup.js';
 import { calculateRecommendation } from './opportunity-recommendation.js';
+import { CompanyAgreement } from '../../entities/company-agreement.entity.js';
+import { OpportunityDisclosure } from '../../entities/opportunity-disclosure.entity.js';
+import { CompanyAccountLink } from '../../entities/company-account-link.entity.js';
 
 @Injectable()
 export class OpportunitiesService {
@@ -31,7 +34,34 @@ export class OpportunitiesService {
       scheduled: this.config.get('OPPORTUNITY_WATCH_ENABLED', 'false') === 'true',
       emailAvailable: this.config.get('OPPORTUNITY_EMAIL_ENABLED', 'false') === 'true',
       whatsappAvailable: this.config.get('OPPORTUNITY_WHATSAPP_ENABLED', 'false') === 'true',
+      disclosureEnforced: this.disclosureEnforced(),
     };
+  }
+
+  disclosureEnforced() {
+    return this.config.get('OPPORTUNITY_DISCLOSURE_ENFORCED', 'false') === 'true';
+  }
+
+  private disclosureQuery(userId: string, manager = this.db.manager) {
+    return manager.getRepository(OpportunityDisclosure).createQueryBuilder('disclosure')
+      .innerJoin(CompanyAgreement, 'agreement', 'agreement.id = disclosure.agreementId')
+      .innerJoin(Opportunity, 'notice', 'notice.id = disclosure.opportunityId')
+      .innerJoin(User, 'recipient', 'recipient.id = disclosure.recipientId')
+      .leftJoin(CompanyAccountLink, 'accountLink', 'accountLink.id = disclosure.companyAccountLinkId AND accountLink.prospectId = agreement.prospectId AND accountLink.userId = recipient.id AND accountLink.revokedAt IS NULL')
+      .where('disclosure.recipientId = :userId', { userId })
+      .andWhere('recipient.isActive = true')
+      .andWhere('disclosure.revokedAt IS NULL')
+      .andWhere('agreement.revokedAt IS NULL')
+      .andWhere('(recipient.role != :companyRole OR (accountLink.id IS NOT NULL AND (recipient.verifiedEmail = true OR recipient.verifiedPhone = true)))', { companyRole: 'company' })
+      .andWhere('notice.status = :published AND notice.deadline > :now', { published: 'published', now: new Date() });
+  }
+
+  async assertCanView(opportunityId: string, userId: string, manager = this.db.manager) {
+    if (!this.disclosureEnforced()) return;
+    const permitted = await this.disclosureQuery(userId, manager)
+      .andWhere('disclosure.opportunityId = :opportunityId', { opportunityId })
+      .getExists();
+    if (!permitted) throw new ForbiddenException('Les détails de cette opportunité nécessitent une autorisation administrative');
   }
 
   async assertEligible(userId: string, manager = this.db.manager): Promise<User> {
@@ -43,14 +73,32 @@ export class OpportunitiesService {
     return user;
   }
 
-  async list(admin = false, skip = 0) {
-    return this.opportunities.findAndCount({
+  async assertNoticeViewer(userId: string): Promise<User> {
+    const user = await this.db.manager.findOneBy(User, { id: userId });
+    if (!user) throw new NotFoundException('Utilisateur introuvable');
+    if (!user.isActive || (user.role !== 'artisan' && !(this.disclosureEnforced() && ['client', 'company'].includes(user.role)))) {
+      throw new ForbiddenException('Accès réservé aux comptes autorisés');
+    }
+    return user;
+  }
+
+  async list(admin = false, skip = 0, userId?: string) {
+    const [items, total] = await this.opportunities.findAndCount({
       ...(admin ? {} : { where: { status: 'published' as const, deadline: MoreThan(new Date()) } }),
       order: { createdAt: 'DESC' }, skip, take: 30,
-    }).then(([items, total]) => ({
-      items,
+    });
+    if (admin || !this.disclosureEnforced()) return { items, total, skip, take: 30 };
+    if (!userId) throw new ForbiddenException('Utilisateur requis');
+    if (!items.length) return { items, total, skip, take: 30 };
+    const permitted = await this.disclosureQuery(userId)
+      .select('disclosure.opportunityId', 'id')
+      .andWhere('disclosure.opportunityId IN (:...ids)', { ids: items.map((item) => item.id) })
+      .getRawMany<{ id: string }>();
+    const allowedIds = new Set(permitted.map((item) => item.id));
+    return {
+      items: items.map((item) => allowedIds.has(item.id) ? item : { id: item.id, restricted: true as const }),
       total, skip, take: 30,
-    }));
+    };
   }
 
   async get(id: string, admin = false, manager = this.db.manager) {
@@ -301,6 +349,7 @@ export class OpportunitiesService {
   }
 
   async groups(opportunityId: string, userId: string) {
+    await this.assertCanView(opportunityId, userId);
     await this.get(opportunityId);
     const groups = await this.db.getRepository(OpportunityGroup).find({
       where: { opportunityId }, relations: { owner: true }, order: { createdAt: 'DESC' }, take: 100,
@@ -320,6 +369,7 @@ export class OpportunitiesService {
 
   async recommendations(opportunityId: string, userId: string) {
     await this.assertEligible(userId);
+    await this.assertCanView(opportunityId, userId);
     const notice = await this.get(opportunityId);
     const group = await this.db.getRepository(OpportunityGroup).findOne({
       where: { opportunityId, ownerId: userId },
@@ -455,7 +505,8 @@ export class OpportunitiesService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!group) throw new ForbiddenException('Seul le créateur peut inviter un artisan');
-      await this.assertOpenNotice(group.opportunityId, manager);
+      await this.assertOpenNotice(group.opportunityId, ownerId, manager);
+      await this.assertCanView(group.opportunityId, artisanId, manager);
       const recommendation = await manager.findOneBy(OpportunityRecommendation, {
         opportunityId: group.opportunityId,
         artisanId,
@@ -490,6 +541,7 @@ export class OpportunitiesService {
     return this.db.transaction(async (manager) => {
       const group = await manager.findOneBy(OpportunityGroup, { id: groupId, ownerId });
       if (!group) throw new ForbiddenException('Seul le créateur peut rejeter une recommandation');
+      await this.assertCanView(group.opportunityId, ownerId, manager);
       const recommendation = await manager.findOneBy(OpportunityRecommendation, {
         opportunityId: group.opportunityId,
         artisanId,
@@ -501,7 +553,8 @@ export class OpportunitiesService {
     });
   }
 
-  private async assertOpenNotice(id: string, manager: EntityManager) {
+  private async assertOpenNotice(id: string, userId: string, manager: EntityManager) {
+    await this.assertCanView(id, userId, manager);
     const notice = await this.get(id, false, manager);
     if (!notice.deadline || notice.deadline.getTime() <= Date.now()) throw new BadRequestException('Cette opportunité est clôturée');
   }
@@ -513,7 +566,7 @@ export class OpportunitiesService {
     const name = requiredText(body.name, 'Nom du groupement', 100);
     const description = requiredText(body.description, 'Description', 1000);
     return this.db.transaction(async (manager) => {
-      await this.assertOpenNotice(opportunityId, manager);
+      await this.assertOpenNotice(opportunityId, userId, manager);
       await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`group:${opportunityId}:${userId}`]);
       if (await manager.existsBy(OpportunityGroup, { opportunityId, ownerId: userId })) throw new ConflictException('Vous avez déjà créé un groupement pour cet avis');
       const group = await manager.save(OpportunityGroup, { opportunityId, ownerId: userId, name, description, capacity });
@@ -527,7 +580,7 @@ export class OpportunitiesService {
     return this.db.transaction(async (manager) => {
       const group = await manager.findOne(OpportunityGroup, { where: { id: groupId }, lock: { mode: 'pessimistic_write' } });
       if (!group) throw new NotFoundException('Groupement introuvable');
-      await this.assertOpenNotice(group.opportunityId, manager);
+      await this.assertOpenNotice(group.opportunityId, userId, manager);
       if (group.status !== 'open') throw new BadRequestException('Ce groupement est fermé');
       const accepted = await manager.countBy(OpportunityGroupMember, { groupId, status: 'accepted' });
       if (accepted >= group.capacity) throw new BadRequestException('Ce groupement est complet');
@@ -548,11 +601,12 @@ export class OpportunitiesService {
       const group = await manager.findOne(OpportunityGroup, { where: { id: groupId }, lock: { mode: 'pessimistic_write' } });
       if (!group) throw new NotFoundException('Groupement introuvable');
       if (group.ownerId !== ownerId) throw new ForbiddenException('Seul le créateur peut traiter les demandes');
-      await this.assertOpenNotice(group.opportunityId, manager);
+      await this.assertOpenNotice(group.opportunityId, ownerId, manager);
       const member = await manager.findOneBy(OpportunityGroupMember, { id: memberId, groupId, status: 'pending' });
       if (!member) throw new NotFoundException('Demande en attente introuvable');
       if (accept) {
         await this.assertEligible(member.userId, manager);
+        await this.assertCanView(group.opportunityId, member.userId, manager);
         const count = await manager.countBy(OpportunityGroupMember, { groupId, status: 'accepted' });
         if (group.status !== 'open' || count >= group.capacity) throw new BadRequestException('Ce groupement est fermé ou complet');
       }

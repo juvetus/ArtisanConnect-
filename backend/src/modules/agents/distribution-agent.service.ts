@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { CustomerRequestsService } from '../customer-requests/customer-requests.service.js';
+import { AgentExecutionsService } from '../agent-executions/agent-executions.service.js';
 
 export type DistributionAgentInput = {
   requestId: string;
@@ -8,9 +9,21 @@ export type DistributionAgentInput = {
 
 @Injectable()
 export class DistributionAgentService {
-  constructor(private readonly customerRequests: CustomerRequestsService) {}
+  constructor(
+    private readonly customerRequests: CustomerRequestsService,
+    private readonly executions: AgentExecutionsService,
+  ) {}
 
-  distribute(input: DistributionAgentInput) {
-    return this.customerRequests.distributeForAgent(input.requestId, input.artisanIds);
+  async distribute(input: DistributionAgentInput) {
+    const result = await this.customerRequests.distributeForAgent(input.requestId, input.artisanIds);
+    await this.executions.record({
+      agent: 'distribution',
+      trigger: 'admin',
+      outcome: 'completed',
+      automatic: false,
+      requestId: input.requestId,
+      details: { artisanCount: result.contactedArtisanIds.length },
+    });
+    return result;
   }
 }

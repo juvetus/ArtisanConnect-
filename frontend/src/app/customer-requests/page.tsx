@@ -112,7 +112,7 @@ function CustomerRequestsContent() {
 
   const complete = async (requestId: string) => {
     try {
-      await api.completeCustomerRequest(requestId);
+      await api.followUpCustomerRequest(requestId, 'complete');
       setNotice(english ? 'Request completed. Thank you for your feedback.' : 'Demande clôturée. Merci pour votre retour.');
       await mutate();
     } catch (error) {
@@ -312,8 +312,8 @@ function CustomerRequestsContent() {
     setSaving(true);
     setNotice('');
     try {
-      const created = await api.createCustomerRequest({
-        category,
+      const qualification = await api.qualifyCustomerRequest({
+        category: category.trim() || undefined,
         city,
         district,
         neighborhood,
@@ -328,6 +328,21 @@ function CustomerRequestsContent() {
         requestedQuantity: requestType === 'business' ? Number(requestedQuantity) : undefined,
       });
 
+      if (qualification.status === 'needs_information') {
+        const tradeMissing = qualification.missingFields.includes('category');
+        setNotice(tradeMissing
+          ? (english
+            ? 'We could not identify the trade. Add it above, then submit again.'
+            : 'Le métier n’a pas pu être identifié. Précisez-le ci-dessus, puis réessayez.')
+          : (english
+            ? 'Please complete the missing information before publishing.'
+            : 'Veuillez compléter les informations manquantes avant la publication.'));
+        if (tradeMissing) document.getElementById('request-category')?.focus();
+        return;
+      }
+
+      const created = qualification.request;
+      setCategory(qualification.qualification.category);
       if (photos.length && created?.id) {
         try {
           await api.uploadCustomerRequestPhotos(created.id, photos);
@@ -390,7 +405,7 @@ function CustomerRequestsContent() {
             <p className="text-xs text-stone-500 sm:col-span-2">{english ? 'Your brief will be reviewed by the ArtisanConnect team before selected artisans are contacted.' : 'Votre brief sera vérifié par l’équipe ArtisanConnect avant la sélection des artisans à contacter.'}</p>
           </div>
         ) : null}
-        <div><label htmlFor="request-category" className="block text-sm font-medium text-stone-700">{selectedNeed ? (english ? `Trade for ${selectedNeed.titleEn} *` : `Métier pour ${selectedNeed.titleFr} *`) : (english ? 'Trade or category *' : 'Métier ou catégorie *')}</label><input id="request-category" required value={category} onChange={(event) => setCategory(event.target.value)} placeholder={english ? 'Carpentry, sewing, plumbing…' : 'Menuiserie, couture, plomberie…'} className="field mt-1" /></div>
+        <div><label htmlFor="request-category" className="block text-sm font-medium text-stone-700">{selectedNeed ? (english ? `Trade for ${selectedNeed.titleEn} (optional)` : `Métier pour ${selectedNeed.titleFr} (facultatif)`) : (english ? 'Trade or category (optional)' : 'Métier ou catégorie (facultatif)')}</label><input id="request-category" value={category} onChange={(event) => setCategory(event.target.value)} placeholder={english ? 'Leave blank to identify it from your description' : 'Laissez vide pour le déduire de votre description'} className="field mt-1" /></div>
         <GeographyFields value={{ city, district, neighborhood }} onChange={(value) => { setCity(value.city); setDistrict(value.district); setNeighborhood(value.neighborhood); }} language={language} requiredCity />
         <div>
           <div className="flex flex-wrap items-center justify-between gap-3">

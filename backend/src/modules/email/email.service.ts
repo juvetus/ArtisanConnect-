@@ -160,6 +160,32 @@ export class EmailService {
     });
   }
 
+  async sendArtisanInvitation(data: {
+    to: string;
+    artisanName: string;
+    invitationUrl: string;
+  }): Promise<boolean> {
+    const text = `Bonjour ${data.artisanName},\n\nL’équipe ArtisanConnect vous invite à créer un compte artisan afin de présenter votre savoir-faire et recevoir des opportunités adaptées.\n\nPour vous inscrire, utilisez ce lien valable pendant 7 jours :\n${data.invitationUrl}\n\nVotre compte ne sera créé qu’après votre inscription et la vérification de votre adresse email.\n\nL’équipe ArtisanConnect`;
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; color: #292524; line-height: 1.6;">
+        <h1 style="color: #b45309;">ArtisanConnect</h1>
+        <p>Bonjour <strong>${this.escapeHtml(data.artisanName)}</strong>,</p>
+        <p>L’équipe ArtisanConnect vous invite à créer un compte artisan afin de présenter votre savoir-faire et recevoir des opportunités adaptées.</p>
+        <p><a href="${this.escapeHtml(data.invitationUrl)}" style="background-color:#b45309;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;display:inline-block;font-weight:bold;">Créer mon compte artisan</a></p>
+        <p>Ce lien est valable pendant 7 jours. Votre compte ne sera créé qu’après votre inscription et la vérification de votre adresse email.</p>
+        <p>Si vous ne souhaitez pas rejoindre ArtisanConnect, ignorez ce message.</p>
+        <p>L’équipe ArtisanConnect</p>
+      </div>
+    `;
+
+    return this.send({
+      to: data.to,
+      subject: '[ArtisanConnect] Invitation à rejoindre les artisans',
+      text,
+      html,
+    });
+  }
+
   async sendPasswordResetEmail(data: {
     to: string;
     userName: string;

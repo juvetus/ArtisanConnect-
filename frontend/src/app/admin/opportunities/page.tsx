@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
 import { opportunityDate, type Opportunity } from '@/lib/opportunities';
 import { OpportunityTradePicker } from '@/components/OpportunityTradePicker';
+import { CompanyProspects } from './CompanyProspects';
 
 const sourceGroups = [
   ['public', 'Marchés publics Cameroun — priorité 1', 'Cameroon public procurement — priority 1'],
@@ -100,6 +101,7 @@ export default function AdminOpportunitiesPage() {
       <header><h1 className="text-3xl font-semibold">{en ? 'Tender monitoring' : 'Veille des appels d’offres'}</h1><p className="mt-2 text-stone-600">{en ? 'Collection → AI trade suggestions → human validation → opted-in alerts. No bid is submitted automatically.' : 'Collecte → suggestion des métiers par IA → validation humaine → alertes sur abonnement. Aucune soumission automatique aux marchés.'}</p></header>
       {(error || dashboardError || listError) && <p role="alert" className="rounded-md bg-red-50 p-4 text-red-700">{error || dashboardError?.message || listError?.message}</p>}
       {notice && <p role="status" className="rounded-md bg-green-50 p-4 text-green-800">{notice}</p>}
+      {user?.role === 'admin' && dashboard && <CompanyProspects trades={dashboard.trades} />}
       {dashboard && <>
         <section className="space-y-4 rounded-lg border border-stone-200 bg-white p-5">
           <h2 className="text-xl font-semibold">{en ? 'Sources & monitoring' : 'Sources et suivi'}</h2>

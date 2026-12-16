@@ -22,9 +22,12 @@ function RegisterFlow() {
   const { register } = useAuth();
   const { t, language } = useLanguage();
   const searchParams = useSearchParams();
+  const invitationToken = searchParams.get('invitation') ?? '';
   const roleParam = searchParams.get('role');
-  const selectedRole: 'client' | 'artisan' | null = roleParam === 'client' || roleParam === 'artisan' ? roleParam : null;
-  const role: 'client' | 'artisan' = selectedRole ?? 'client';
+  const selectedRole: 'client' | 'artisan' | 'company' | null = invitationToken
+    ? 'artisan'
+    : roleParam === 'client' || roleParam === 'artisan' || roleParam === 'company' ? roleParam : null;
+  const role: 'client' | 'artisan' | 'company' = selectedRole ?? 'client';
   const nextParam = searchParams.get('next');
   const returnTo = nextParam?.startsWith('/') && !nextParam.startsWith('//') ? nextParam : null;
   const loginHref = returnTo ? `/login?next=${encodeURIComponent(returnTo)}` : '/login';
@@ -51,6 +54,8 @@ function RegisterFlow() {
   const [partnerId, setPartnerId] = useState('');
   const [partnerError, setPartnerError] = useState('');
   const [partnersLoading, setPartnersLoading] = useState(role === 'artisan');
+  const [invitationDetails, setInvitationDetails] = useState<{ name: string; email: string } | null>(null);
+  const [invitationLoading, setInvitationLoading] = useState(Boolean(invitationToken));
 
   useEffect(() => {
     if (role !== 'artisan') return;
@@ -74,12 +79,36 @@ function RegisterFlow() {
     };
   }, [role]);
 
+  useEffect(() => {
+    if (!invitationToken) return;
+    let active = true;
+    api.previewArtisanInvitation(invitationToken)
+      .then((details) => {
+        if (!active) return;
+        setInvitationDetails(details);
+        setName(details.name);
+        setEmail(details.email);
+      })
+      .catch((err) => {
+        if (active) {
+          setInvitationDetails(null);
+          setError(err instanceof ApiError ? err.message : 'Cette invitation est invalide ou expirée.');
+        }
+      })
+      .finally(() => {
+        if (active) setInvitationLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [invitationToken]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setPending(true);
     try {
-      const result = await register({ name, email: contactType === 'email' ? email : undefined, phone: contactType === 'phone' ? `${phoneCountry}${phone}` : undefined, password, role, gender, ...(role === 'artisan' ? { ...geography, partnerId } : {}) });
+      const result = await register({ name, email: contactType === 'email' ? email : undefined, phone: contactType === 'phone' ? `${phoneCountry}${phone}` : undefined, password, role, gender: role === 'company' ? undefined : gender, ...(role === 'artisan' ? { ...geography, partnerId } : {}), ...(invitationToken ? { invitationToken } : {}) });
       if (contactType === 'phone') {
         setPhoneAccountCreated(true);
         setPhoneOtpExpected(result.developmentOtp ?? null);
@@ -140,6 +169,7 @@ function RegisterFlow() {
           {([
             ['client', t('register_client_path'), t('register_client_path_desc')],
             ['artisan', t('register_artisan_path'), t('register_artisan_path_desc')],
+            ['company', language === 'en' ? 'Company representative' : 'Représentant d’entreprise', language === 'en' ? 'Create a representative account for company opportunities.' : 'Créer un compte représentant pour les opportunités entreprises.'],
           ] as const).map(([value, title, description]) => (
             <Link key={value} href={`/register?role=${value}${returnTo ? `&next=${encodeURIComponent(returnTo)}` : ''}`} className="flex min-h-40 flex-col rounded-lg border border-stone-200 bg-white p-5 transition hover:border-amber-600 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
               <span className="font-semibold text-stone-900">{title}</span>
@@ -155,18 +185,26 @@ function RegisterFlow() {
     );
   }
 
-  const roleTitle = role === 'client' ? t('register_client_path') : t('register_artisan_path');
+  const roleTitle = invitationToken
+    ? (language === 'en' ? 'Join ArtisanConnect as an artisan' : 'Rejoindre ArtisanConnect comme artisan')
+    : role === 'company' ? (language === 'en' ? 'Company representative' : 'Représentant d’entreprise') : role === 'client' ? t('register_client_path') : t('register_artisan_path');
+  const roleDescription = invitationToken
+    ? (language === 'en' ? 'Complete your registration and verify your email to activate your artisan account.' : 'Terminez votre inscription et vérifiez votre adresse email pour activer votre compte artisan.')
+    : role === 'company'
+    ? (language === 'en' ? 'Your account must be verified and linked to your company by an administrator. Access to tender details also requires an agreement and individual approval.' : 'Votre compte doit être vérifié puis rattaché à votre entreprise par un administrateur. L’accès aux avis détaillés nécessite aussi un accord et une autorisation individuelle.')
+    : role === 'client' ? t('register_client_path_desc') : t('register_artisan_path_desc');
 
   return (
     <div className="mx-auto max-w-md">
-      <Link href={`/register${returnTo ? `?next=${encodeURIComponent(returnTo)}` : ''}`} className="text-sm font-medium text-amber-800 hover:underline">← {t('register_change_path')}</Link>
+      {!invitationToken ? <Link href={`/register${returnTo ? `?next=${encodeURIComponent(returnTo)}` : ''}`} className="text-sm font-medium text-amber-800 hover:underline">← {t('register_change_path')}</Link> : null}
       <h1 className="mt-3 text-2xl font-semibold">{roleTitle}</h1>
-      <p className="mt-1 text-sm text-stone-600">{role === 'client' ? t('register_client_path_desc') : t('register_artisan_path_desc')}</p>
+      <p className="mt-1 text-sm text-stone-600">{roleDescription}</p>
+      {invitationToken && invitationDetails ? <p role="status" className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{language === 'en' ? `Invitation for ${invitationDetails.name} · ${invitationDetails.email}` : `Invitation pour ${invitationDetails.name} · ${invitationDetails.email}`}</p> : null}
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4 rounded-lg border border-stone-200 bg-white p-6">
         <p className="text-xs text-stone-600"><span className="text-red-700" aria-hidden="true">*</span> {t('form_required')}</p>
 
-        {PHONE_AUTH_ENABLED ? <fieldset className="grid grid-cols-2 gap-2">
+        {PHONE_AUTH_ENABLED && !invitationToken ? <fieldset className="grid grid-cols-2 gap-2">
           <legend className="mb-2 text-sm font-medium">{t('register_with')}</legend>
           <button type="button" onClick={() => setContactType('email')} className={`min-h-12 rounded-md border px-3 py-2 text-sm ${contactType === 'email' ? 'border-amber-600 bg-amber-50' : 'border-stone-300'}`}>Email</button>
           <button type="button" onClick={() => setContactType('phone')} className={`min-h-12 rounded-md border px-3 py-2 text-sm ${contactType === 'phone' ? 'border-amber-600 bg-amber-50' : 'border-stone-300'}`}>{t('register_phone')}</button>
@@ -174,13 +212,14 @@ function RegisterFlow() {
 
         <div>
           <label htmlFor="name" className="block text-sm font-medium">
-            {t('register_name')} <span className="text-red-700" aria-hidden="true">*</span><span className="sr-only"> ({t('form_required').toLowerCase()})</span>
+            {role === 'company' ? (language === 'en' ? 'Representative name' : 'Nom du représentant') : t('register_name')} <span className="text-red-700" aria-hidden="true">*</span><span className="sr-only"> ({t('form_required').toLowerCase()})</span>
           </label>
           <input
             id="name"
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
+            readOnly={Boolean(invitationToken)}
             className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 outline-none focus:border-amber-600"
           />
         </div>
@@ -249,6 +288,7 @@ function RegisterFlow() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            readOnly={Boolean(invitationToken)}
             className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 outline-none focus:border-amber-600"
           />
         </div> : <div>
@@ -289,7 +329,7 @@ function RegisterFlow() {
 
         {phoneVerified ? <div role="status" className="space-y-3 rounded-md border border-green-200 bg-green-50 p-4"><p className="text-sm font-medium text-green-800">{t('register_phone_success', { phone: `${phoneCountry}${phone}` })}</p><Link href={loginHref} className="block w-full rounded-md bg-green-700 py-2 text-center font-medium text-white">{t('register_login_link')}</Link></div> : phoneAccountCreated ? <div className="space-y-3 rounded-md bg-amber-50 p-4"><p role="status" className="text-sm font-medium text-stone-800">{t('register_phone_created')}</p>{phoneOtpExpected ? <p className="text-sm text-stone-700">{t('register_phone_test_code')} <strong>{phoneOtpExpected}</strong></p> : null}<input value={phoneOtp} onChange={(e) => setPhoneOtp(e.target.value)} placeholder={t('register_phone_code_placeholder')} inputMode="numeric" className="w-full rounded-md border border-stone-300 px-3 py-2" /><button type="button" onClick={() => void verifyPhone()} className="w-full rounded-md bg-green-700 py-2 font-medium text-white">{t('register_phone_verify')}</button></div> : emailAccountCreated ? <div role="status" className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-4"><p className="text-sm font-medium text-stone-800">{verificationEmailSent ? t('register_email_created') : t('register_email_send_failed')}</p>{emailResendMessage ? <p className="text-sm text-stone-700">{emailResendMessage}</p> : null}<button type="button" onClick={() => void resendEmailVerification()} disabled={emailResending} className="w-full rounded-md bg-amber-700 py-2 font-medium text-white disabled:opacity-60">{emailResending ? t('action_loading') : t('register_email_resend')}</button><Link href={loginHref} className="block text-center text-sm font-medium text-amber-800 underline">{t('register_login_link')}</Link></div> : <button
           type="submit"
-          disabled={pending || (role === 'artisan' && (partnersLoading || Boolean(partnerError)))}
+          disabled={pending || invitationLoading || (Boolean(invitationToken) && !invitationDetails) || (role === 'artisan' && (partnersLoading || Boolean(partnerError)))}
           className="min-h-12 w-full rounded-md bg-amber-700 py-2 font-medium text-white hover:bg-amber-800 disabled:opacity-60"
         >
           {pending ? t('action_loading') : t('register_submit')}

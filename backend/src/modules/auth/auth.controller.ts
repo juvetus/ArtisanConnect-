@@ -9,7 +9,7 @@ export class AuthController {
 
   @Public()
   @Post('register')
-  async register(@Body() body: { email?: string; phone?: string; password: string; name: string; role?: 'artisan' | 'client' | 'institution'; gender?: 'female' | 'male' | 'cooperative' | 'other'; city?: string; district?: string; neighborhood?: string }) {
+  async register(@Body() body: { email?: string; phone?: string; password: string; name: string; role?: 'artisan' | 'client' | 'company' | 'institution'; gender?: 'female' | 'male' | 'cooperative' | 'other'; city?: string; district?: string; neighborhood?: string; partnerId?: string; invitationToken?: string }) {
     return this.authService.register(body, body.password, body.name, body.role, body.gender);
   }
 

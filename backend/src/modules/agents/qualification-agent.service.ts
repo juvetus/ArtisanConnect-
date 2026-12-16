@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { CustomerRequestsService } from '../customer-requests/customer-requests.service.js';
+import { AgentExecutionsService } from '../agent-executions/agent-executions.service.js';
 import type { ContactPreference, CustomerRequestType } from '../../entities/customer-request.entity.js';
 
 export type QualificationAgentInput = {
@@ -119,6 +121,10 @@ function normalize(value: string): string {
 }
 
 export function inferCategory(description: string): string | null {
+  return inferCategoryWithConfidence(description).category;
+}
+
+export function inferCategoryWithConfidence(description: string): { category: string | null; confidence: number } {
   const normalized = normalize(description);
   const matches = CATEGORY_KEYWORDS
     .map(({ category, keywords }) => {
@@ -134,15 +140,31 @@ export function inferCategory(description: string): string | null {
       second.longestKeyword - first.longestKeyword ||
       second.matchedCount - first.matchedCount,
     );
-  return matches[0]?.category ?? null;
+  const best = matches[0];
+  if (!best) return { category: null, confidence: 0 };
+  const runnerUp = matches[1];
+  const ambiguous = Boolean(runnerUp
+    && best.longestKeyword === runnerUp.longestKeyword
+    && best.matchedCount === runnerUp.matchedCount);
+  const confidence = Math.max(0, Math.min(98,
+    45 + best.longestKeyword * 2 + Math.min(best.matchedCount, 3) * 5 - (ambiguous ? 20 : 0),
+  ));
+  return { category: best.category, confidence };
 }
 
 @Injectable()
 export class QualificationAgentService {
-  constructor(private readonly customerRequests: CustomerRequestsService) {}
+  constructor(
+    private readonly customerRequests: CustomerRequestsService,
+    private readonly config: ConfigService,
+    private readonly executions: AgentExecutionsService,
+  ) {}
 
   async qualify(clientId: string, input: QualificationAgentInput) {
-    const category = input.category?.trim() || inferCategory(input.description ?? '');
+    const explicitCategory = input.category?.trim();
+    const inferred = inferCategoryWithConfidence(input.description ?? '');
+    const category = explicitCategory || (inferred.confidence >= 60 ? inferred.category : null);
+    const confidence = explicitCategory ? 100 : inferred.confidence;
     const city = input.city?.trim();
     const district = input.district?.trim();
     const neighborhood = input.neighborhood?.trim();
@@ -152,6 +174,14 @@ export class QualificationAgentService {
     if (!city) missingFields.push('city');
     if (!description || description.length < 20) missingFields.push('description');
     if (missingFields.length) {
+      await this.executions.record({
+        agent: 'qualification',
+        trigger: 'client',
+        outcome: 'needs_information',
+        confidence,
+        automatic: true,
+        details: { missingFieldCount: missingFields.length },
+      });
       return {
         status: 'needs_information' as const,
         missingFields,
@@ -166,6 +196,10 @@ export class QualificationAgentService {
     }
     if (input.requestedDate && Number.isNaN(Date.parse(input.requestedDate))) {
       throw new BadRequestException('La date souhaitée est invalide');
+    }
+    const mode = this.config.get<string>('AGENT_AUTOMATION_MODE', 'shadow');
+    if (mode !== 'shadow' && mode !== 'auto') {
+      throw new Error('AGENT_AUTOMATION_MODE doit être shadow ou auto.');
     }
 
     const request = await this.customerRequests.create(clientId, {
@@ -183,10 +217,36 @@ export class QualificationAgentService {
       organizationName: input.organizationName,
       requestedQuantity: input.requestedQuantity,
     });
+    const distribution = await this.customerRequests.autoDistributeForQualification(request.id, mode === 'auto');
+    await this.executions.record({
+      agent: 'qualification',
+      trigger: 'client',
+      outcome: 'completed',
+      confidence,
+      automatic: true,
+      requestId: request.id,
+      details: { inferredCategory: !explicitCategory },
+    });
+    await this.executions.record({
+      agent: 'distribution',
+      trigger: 'client',
+      outcome: distribution.status === 'completed'
+        ? 'completed'
+        : distribution.status === 'no_match' ? 'no_match' : 'review_required',
+      confidence: distribution.confidence ?? undefined,
+      automatic: mode === 'auto' && distribution.status === 'completed',
+      requestId: request.id,
+      details: {
+        mode,
+        candidateCount: distribution.candidateCount,
+        requestType: input.requestType ?? 'personal',
+      },
+    });
     return {
       status: 'ready' as const,
       request,
-      qualification: { category, city, district, neighborhood, description },
+      qualification: { category, city, district, neighborhood, description, confidence },
+      automation: { mode, distribution: distribution.status },
     };
   }
 }

@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
 import { opportunityDate, opportunityTradeLabel } from '@/lib/opportunities';
+import { FollowOpportunity } from './FollowOpportunity';
 
 export default function OpportunityDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -16,12 +17,16 @@ export default function OpportunityDetail({ params }: { params: Promise<{ id: st
   const [form, setForm] = useState({ name: '', description: '', capacity: 5 });
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
-  const active = ready && user?.role === 'artisan';
-  const { data, error } = useSWR(active ? ['opportunity', id, user.id] : null, () => api.opportunity(id), { refreshInterval: 30000 });
-  const { data: groups, error: groupError, mutate } = useSWR(active ? ['opportunity-groups', id, user.id] : null, () => api.opportunityGroups(id), { refreshInterval: 30000 });
+  const artisan = ready && user?.role === 'artisan';
+  const company = ready && user?.role === 'company';
+  const otherViewer = ready && (user?.role === 'client' || user?.role === 'company');
+  const { data: config, error: configError } = useSWR(otherViewer ? 'opportunity-config' : null, api.opportunityConfig);
+  const active = artisan || (otherViewer && config?.disclosureEnforced);
+  const { data, error } = useSWR(active && user ? ['opportunity', id, user.id] : null, () => api.opportunity(id), { refreshInterval: 30000 });
+  const { data: groups, error: groupError, mutate } = useSWR((artisan || (company && data)) && user ? ['opportunity-groups', id, user.id] : null, () => api.opportunityGroups(id), { refreshInterval: 30000 });
   const ownGroup = groups?.find((group) => group.ownerId === user?.id);
   const { data: recommendations, error: recommendationError, mutate: mutateRecommendations } = useSWR(
-    active && ownGroup ? ['opportunity-recommendations', id, user.id, ownGroup.id] : null,
+    artisan && user && ownGroup ? ['opportunity-recommendations', id, user.id, ownGroup.id] : null,
     () => api.opportunityRecommendations(id),
     { refreshInterval: 30000 },
   );
@@ -32,7 +37,9 @@ export default function OpportunityDetail({ params }: { params: Promise<{ id: st
     finally { setBusy(false); }
   }
   if (!ready) return <p>{en ? 'Loading…' : 'Chargement…'}</p>;
-  if (!active) return <p>{en ? 'An artisan account is required.' : 'Un compte artisan est requis.'}</p>;
+  if (otherViewer && configError) return <p role="alert" className="text-red-700">{configError.message}</p>;
+  if (otherViewer && !config) return <p>{en ? 'Loading…' : 'Chargement…'}</p>;
+  if (!active || !user) return <p>{en ? 'An eligible account is required.' : 'Un compte autorisé est requis.'}</p>;
   if (error) return <p role="alert" className="text-red-700">{error.message}</p>;
   if (!data) return <p>{en ? 'Loading notice…' : 'Chargement de l’avis…'}</p>;
   const expired = data.closed || !data.deadline;
@@ -47,9 +54,25 @@ export default function OpportunityDetail({ params }: { params: Promise<{ id: st
         <p className="text-sm">{data.trades.map((trade) => opportunityTradeLabel(trade, language)).join(' · ')}</p>
         <p className="font-medium">{en ? 'Deadline' : 'Date limite'} : {opportunityDate(data.deadline, language)} ({en ? 'Cameroon time' : 'heure du Cameroun'})</p>
         <a href={data.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-block rounded-md bg-amber-700 px-4 py-2 text-sm font-medium text-white">{en ? 'Open official notice' : 'Consulter l’avis officiel'}</a>
-        <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">{en ? 'Trade suggestions are not proof of eligibility. A group here is only a voluntary connection between artisans: it is not a legal consortium or a submitted bid.' : 'Les métiers suggérés ne prouvent pas votre éligibilité au marché. Un groupement ici est une mise en relation volontaire : il ne constitue ni un groupement juridique ni une offre déposée.'}</p>
+        <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">{artisan ? (en ? 'Trade suggestions are not proof of eligibility. A group here is only a voluntary connection between artisans: it is not a legal consortium or a submitted bid.' : 'Les métiers suggérés ne prouvent pas votre éligibilité au marché. Un groupement ici est une mise en relation volontaire : il ne constitue ni un groupement juridique ni une offre déposée.') : (en ? 'Check the official tender documents and eligibility requirements.' : 'Vérifiez le dossier officiel et les conditions d’éligibilité.')}</p>
         {expired && <p className="font-medium text-red-700">{en ? 'This notice is closed.' : 'Cet avis est clôturé.'}</p>}
       </article>
+      {company && !expired && <FollowOpportunity userId={user.id} opportunityId={id} en={en} />}
+      {company && <section className="space-y-4">
+        <h2 className="text-xl font-semibold">{en ? 'Artisan groups' : 'Groupements d’artisans'}</h2>
+        <p className="text-sm text-stone-600">{en ? 'These voluntary groups are not proof of eligibility or a submitted bid.' : 'Ces groupements volontaires ne prouvent pas l’éligibilité et ne constituent pas une offre déposée.'}</p>
+        <Link href="/trouver-un-artisan" className="inline-block text-sm text-amber-800 underline">{en ? 'Search the artisan directory' : 'Rechercher dans l’annuaire des artisans'}</Link>
+        {groupError && <p role="alert" className="text-sm text-red-700">{groupError.message}</p>}
+        {!groups && !groupError && <p>{en ? 'Loading groups…' : 'Chargement des groupements…'}</p>}
+        {!groupError && groups?.length === 0 && <p className="text-sm text-stone-600">{en ? 'No groups for this notice yet.' : 'Aucun groupement pour cet avis pour le moment.'}</p>}
+        {!groupError && groups?.map((group) => <article key={group.id} className="space-y-2 rounded-lg border border-stone-200 bg-white p-5">
+          <h3 className="text-lg font-semibold">{group.name}</h3>
+          <p className="whitespace-pre-wrap text-sm">{group.description}</p>
+          <p className="text-sm text-stone-600">{en ? 'Coordinator' : 'Coordinateur'} : {group.ownerName} · {group.members.length}/{group.capacity} · {group.status === 'closed' ? (en ? 'Closed' : 'Fermé') : (en ? 'Open' : 'Ouvert')}</p>
+          <ul className="text-sm">{group.members.map((member) => <li key={member.id}>{member.name}</li>)}</ul>
+        </article>)}
+      </section>}
+      {artisan && <>
       <h2 className="text-xl font-semibold">{en ? 'Artisan groups' : 'Groupements d’artisans'}</h2>
       {(actionError || groupError || recommendationError) && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{actionError || groupError?.message || recommendationError?.message}</p>}
       {groups?.map((group) => {
@@ -107,6 +130,7 @@ export default function OpportunityDetail({ params }: { params: Promise<{ id: st
         <label className="block text-sm">{en ? 'Total capacity (including you)' : 'Nombre total de membres (vous compris)'}<input type="number" min={2} max={20} required className="field mt-1" value={form.capacity} onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })} /></label>
         <button disabled={busy} className="rounded-md bg-amber-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{en ? 'Create group' : 'Créer le groupement'}</button>
       </form>}
+      </>}
     </div>
   );
 }

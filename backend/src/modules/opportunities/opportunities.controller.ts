@@ -91,17 +91,23 @@ export class OpportunitiesController {
 
   @Get()
   async list(@CurrentUser() user: AuthUser, @Query('skip') skip?: string) {
-    await this.service.assertEligible(user.id); return this.service.list(false, this.offset(skip));
+    await this.service.assertNoticeViewer(user.id); return this.service.list(false, this.offset(skip), user.id);
   }
 
   @Get(':id')
   async detail(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    await this.service.assertEligible(user.id); return this.service.get(id);
+    await this.service.assertNoticeViewer(user.id); await this.service.assertCanView(id, user.id); return this.service.get(id);
   }
 
   @Get(':id/groups')
   async groups(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    await this.service.assertEligible(user.id); return this.service.groups(id, user.id);
+    if (user.role === 'company') {
+      const viewer = await this.service.assertNoticeViewer(user.id);
+      if (viewer.role !== 'company') throw new ForbiddenException('Accès réservé aux comptes autorisés');
+    } else {
+      await this.service.assertEligible(user.id);
+    }
+    return this.service.groups(id, user.id);
   }
 
   @Get(':id/recommendations')

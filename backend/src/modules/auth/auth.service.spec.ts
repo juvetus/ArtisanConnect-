@@ -10,9 +10,11 @@ function createAuthService() {
     findById: vi.fn(),
     findActiveInstitutionByName: vi.fn(),
     findByPhoneVerification: vi.fn(),
+    findByVerificationToken: vi.fn(),
     validatePassword: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    markEmailVerified: vi.fn(),
     setVerificationToken: vi.fn(),
     setPhoneVerification: vi.fn(),
     setPasswordResetToken: vi.fn(),
@@ -23,6 +25,11 @@ function createAuthService() {
     sendPasswordResetEmail: vi.fn().mockResolvedValue(true),
   };
   const smsService = {};
+  const artisanInvitations = {
+    validateForRegistration: vi.fn(),
+    markRegistered: vi.fn(),
+    markAcceptedByUser: vi.fn(),
+  };
   const configService = { get: vi.fn((_key: string, defaultValue?: string) => defaultValue) };
   const service = new AuthService(
     usersService as never,
@@ -30,12 +37,28 @@ function createAuthService() {
     emailService as never,
     smsService as never,
     configService as never,
+    artisanInvitations as never,
   );
 
-  return { service, usersService, jwtService, emailService };
+  return { service, usersService, jwtService, emailService, artisanInvitations };
 }
 
 describe('AuthService.register email validation', () => {
+  it('creates company accounts without granting administrative roles', async () => {
+    const { service, usersService } = createAuthService();
+    usersService.findByEmail.mockResolvedValue(null);
+    usersService.create.mockResolvedValue({ id: 'company-1', email: 'rep@example.com', name: 'Rep', role: 'company' });
+    await expect(service.register({ email: 'rep@example.com' }, 'Password123!', 'Rep', 'company'))
+      .resolves.toMatchObject({ role: 'company', verifiedEmail: false });
+    expect(usersService.create).toHaveBeenCalledWith('rep@example.com', 'Password123!', 'Rep', 'company', undefined, expect.any(Object), undefined);
+  });
+
+  it.each(['admin', 'editor', 'viewer', 'unknown'])('rejects public registration as %s', async (role) => {
+    const { service, usersService } = createAuthService();
+    await expect(service.register({ email: 'rep@example.com' }, 'Password123!', 'Rep', role as never)).rejects.toBeInstanceOf(BadRequestException);
+    expect(usersService.create).not.toHaveBeenCalled();
+  });
+
   it.each(['not-an-email', 'user@localhost', 'first..last@example.com', 'user @example.com'])('rejects malformed email %s', async (email) => {
     const { service, usersService } = createAuthService();
 
@@ -62,6 +85,66 @@ describe('AuthService.register email validation', () => {
     expect(result.verifiedEmail).toBe(false);
     expect(result.verificationEmailSent).toBe(true);
     expect(usersService.create).toHaveBeenCalledWith('user@example.com', 'Password123!', 'Test User', 'client', undefined, { city: undefined, district: undefined, neighborhood: undefined }, undefined);
+  });
+
+  it('creates an invited artisan account only for the invitation email', async () => {
+    const { service, usersService, artisanInvitations } = createAuthService();
+    usersService.findByEmail.mockResolvedValue(null);
+    usersService.findActiveInstitutionByName.mockResolvedValue({
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Tekou Digital',
+      role: 'institution',
+      isActive: true,
+    });
+    usersService.create.mockResolvedValue({ id: 'artisan-1', email: 'awa@example.com', name: 'Awa', role: 'artisan' });
+    artisanInvitations.validateForRegistration.mockResolvedValue('invitation-1');
+
+    await expect(service.register({
+      email: 'AWA@example.com',
+      invitationToken: 'invitation-token',
+    }, 'Password123!', 'Awa', 'artisan')).resolves.toMatchObject({
+      role: 'artisan',
+      verifiedEmail: false,
+    });
+
+    expect(artisanInvitations.validateForRegistration).toHaveBeenCalledWith('invitation-token', 'awa@example.com');
+    expect(artisanInvitations.markRegistered).toHaveBeenCalledWith('invitation-1', 'artisan-1');
+  });
+
+  it('rejects invitation tokens for non-artisan or phone registrations', async () => {
+    const { service, usersService, artisanInvitations } = createAuthService();
+    usersService.findByEmail.mockResolvedValue(null);
+    usersService.findByPhone.mockResolvedValue(null);
+
+    await expect(service.register({
+      email: 'user@example.com',
+      invitationToken: 'invitation-token',
+    }, 'Password123!', 'User', 'client')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.register({
+      phone: '+237699000000',
+      invitationToken: 'invitation-token',
+    }, 'Password123!', 'User', 'artisan')).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(artisanInvitations.validateForRegistration).not.toHaveBeenCalled();
+    expect(usersService.create).not.toHaveBeenCalled();
+  });
+
+  it('marks an invited artisan accepted after email verification', async () => {
+    const { service, usersService, artisanInvitations } = createAuthService();
+    usersService.findByVerificationToken.mockResolvedValue({
+      id: 'artisan-1',
+      email: 'awa@example.com',
+      role: 'artisan',
+      emailVerificationExpires: new Date(Date.now() + 60_000),
+    });
+    usersService.markEmailVerified.mockResolvedValue({
+      id: 'artisan-1',
+      email: 'awa@example.com',
+      role: 'artisan',
+    });
+
+    await expect(service.verifyEmail('verification-token')).resolves.toMatchObject({ success: true });
+    expect(artisanInvitations.markAcceptedByUser).toHaveBeenCalledWith('artisan-1');
   });
 
   it('sends a secure password reset link for an active user', async () => {

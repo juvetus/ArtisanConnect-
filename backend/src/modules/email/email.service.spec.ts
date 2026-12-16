@@ -147,4 +147,21 @@ describe('EmailService transports', () => {
     expect(bodies[0].textContent).toContain('https://example.com/verify?token=test');
     expect(bodies[1].htmlContent).toContain('https://example.com/reset?token=test');
   });
+
+  it('escapes the artisan invitation name and includes its signup link', async () => {
+    const service = createService();
+    const invitationUrl = 'https://example.com/register?role=artisan&invitation=token';
+
+    await expect(service.sendArtisanInvitation({
+      to: 'recipient@example.com',
+      artisanName: '<Awa>',
+      invitationUrl,
+    })).resolves.toBe(true);
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.subject).toContain('Invitation');
+    expect(body.textContent).toContain(invitationUrl);
+    expect(body.htmlContent).toContain('&lt;Awa&gt;');
+    expect(body.htmlContent).toContain(invitationUrl.replace(/&/g, '&amp;'));
+  });
 });

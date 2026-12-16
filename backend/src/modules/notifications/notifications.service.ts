@@ -5,6 +5,7 @@ import { Notification, type NotificationType } from '../../entities/notification
 import { User } from '../../entities/user.entity.js';
 import { EmailService } from '../email/email.service.js';
 import { WhatsAppService } from '../whatsapp/whatsapp.service.js';
+import { ConfigService } from '@nestjs/config';
 
 export const CUSTOMER_REQUEST_FOLLOW_UP_NOTIFICATION_TITLE = 'Rappel : demande client en attente';
 
@@ -16,6 +17,7 @@ export class NotificationsService {
     @Optional() @InjectRepository(User) private usersRepository?: Repository<User>,
     @Optional() private emailService?: EmailService,
     @Optional() private whatsAppService?: WhatsAppService,
+    @Optional() private config?: ConfigService,
   ) { }
 
   /** Crée une notification pour un destinataire donné (feu, oubliez : c'est ici que tout passe). */
@@ -45,24 +47,28 @@ export class NotificationsService {
       if (!recipient) return;
 
       const baseUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
-      const link = data.link
+      const protectedNotice = this.config?.get('OPPORTUNITY_DISCLOSURE_ENFORCED', 'false') === 'true'
+        && data.link?.startsWith('/opportunities/');
+      const title = protectedNotice ? 'Notification d’opportunité' : data.title;
+      const content = protectedNotice ? 'Consultez la plateforme pour connaître les modalités d’accès.' : data.content;
+      const link = protectedNotice ? `${baseUrl.replace(/\/$/, '')}/opportunities` : data.link
         ? (data.link.startsWith('http') ? data.link : `${baseUrl}${data.link}`)
         : baseUrl;
       const sends: Promise<unknown>[] = [];
       if (recipient.email && !recipient.email.endsWith('@phone.artisanconnect.local') && this.emailService) {
         sends.push(this.emailService.send({
           to: recipient.email,
-          subject: `[ArtisanConnect] ${data.title}`,
-          text: `${data.content}\n\nConsulter : ${link}`,
-          html: this.buildNotificationHtml(data.title, data.content, link),
+          subject: `[ArtisanConnect] ${title}`,
+          text: `${content}\n\nConsulter : ${link}`,
+          html: this.buildNotificationHtml(title, content, link),
         }));
       }
 
       const phone = recipient.whatsappPhone ?? recipient.phone;
       if (phone && this.whatsAppService) {
-        sends.push(this.whatsAppService.sendNotification(phone, recipient.name ?? 'Utilisateur', data.title, data.content, link, recipient.role === 'admin'));
+        sends.push(this.whatsAppService.sendNotification(phone, recipient.name ?? 'Utilisateur', title, content, link, recipient.role === 'admin'));
       } else if (recipient.role === 'admin' && this.whatsAppService) {
-        sends.push(this.whatsAppService.sendNotification(undefined, recipient.name ?? 'Administration', data.title, data.content, link, true));
+        sends.push(this.whatsAppService.sendNotification(undefined, recipient.name ?? 'Administration', title, content, link, true));
       }
       await Promise.allSettled(sends);
     } catch {
@@ -117,6 +123,9 @@ export class NotificationsService {
   async findByRecipient(recipientId: string, skip = 0, take = 30, search = ''): Promise<[Notification[], number]> {
     const query = this.notificationsRepository.createQueryBuilder('notification')
       .where('notification.recipientId = :recipientId', { recipientId });
+    if (this.config?.get('OPPORTUNITY_DISCLOSURE_ENFORCED', 'false') === 'true') {
+      query.andWhere('(notification.link IS NULL OR notification.link NOT LIKE :opportunityLink)', { opportunityLink: '/opportunities/%' });
+    }
     const normalizedSearch = search.trim();
     if (normalizedSearch) {
       query.andWhere('(notification.title ILIKE :search OR notification.content ILIKE :search)', {
@@ -131,6 +140,12 @@ export class NotificationsService {
   }
 
   async unreadCount(recipientId: string): Promise<number> {
+    if (this.config?.get('OPPORTUNITY_DISCLOSURE_ENFORCED', 'false') === 'true') {
+      return this.notificationsRepository.createQueryBuilder('notification')
+        .where('notification.recipientId = :recipientId AND notification.read = false', { recipientId })
+        .andWhere('(notification.link IS NULL OR notification.link NOT LIKE :opportunityLink)', { opportunityLink: '/opportunities/%' })
+        .getCount();
+    }
     return this.notificationsRepository.count({ where: { recipientId, read: false } });
   }
 

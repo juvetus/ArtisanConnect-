@@ -1,5 +1,5 @@
 import type { AdminOverview, AdminSubscription, AnalyticsFunnel, ArtisanFormalization, AuthSession, CustomerRequestStatus, InstitutionDashboard, InstitutionImpact, InstitutionComparison, InstitutionalProgram, InstitutionalResource, Listing, ListingOffer, Message, NotificationsResponse, Order, Paginated, PartnershipRequest, Payment, ProgramApplication, ProgramApplicationStatus, ProgramType, PublicArtisan, Report, ReportReason, ReportStatus, ReportTargetType, ResourceType, Review, Role, Service, ServiceReview, Shop, ShopType, Thread, User } from './types';
-import type { Opportunity, OpportunityConfig, OpportunityDashboard, OpportunityGroup, OpportunityPreferences, OpportunityRecommendation } from './opportunities';
+import type { CompanyAccountLink, CompanyAgreement, CompanyDeclarationType, CompanyFollowUp, CompanyFollowUpEventType, CompanyOpportunityMatch, CompanyProspect, CompanyProspectDetails, CompanyProspectDuplicate, CompanyProspectRevision, MyCompany, MyFollowedOpportunity, MyOpportunityContract, Opportunity, OpportunityCommission, OpportunityConfig, OpportunityContract, OpportunityContractDuplicate, OpportunityDashboard, OpportunityDisclosure, OpportunityGroup, OpportunityPreferences, OpportunityRecommendation, RestrictedOpportunity } from './opportunities';
 import type { InstitutionArtisan, InstitutionGeography } from './types';
 
 function institutionQuery(filters: InstitutionGeography): string {
@@ -80,8 +80,48 @@ const delete_ = <T>(path: string) =>
   request<T>(path, { method: 'DELETE' });
 
 export const api = {
+  myCompanies: () => request<MyCompany[]>('/opportunities/company/companies'),
+  myFollowedOpportunities: () => request<MyFollowedOpportunity[]>('/opportunities/company/follow-ups'),
+  followOpportunityForCompany: (prospectId: string, opportunityId: string) => post<{ id: string }>(`/opportunities/company/companies/${prospectId}/follow-ups/${opportunityId}`),
+  declareCompanyFollowUp: (prospectId: string, opportunityId: string, data: { type: CompanyDeclarationType; details: string }) => post<{ id: string }>(`/opportunities/company/companies/${prospectId}/follow-ups/${opportunityId}/declarations`, data),
+  myOpportunityContracts: () => request<MyOpportunityContract[]>('/opportunities/contracts'),
+  confirmOpportunityContract: (id: string) => post<{ id: string }>(`/opportunities/contracts/${id}/confirm`, { confirmed: true }),
+  myOpportunityCommission: (contractId: string) => request<OpportunityCommission | null>(`/opportunities/contracts/${contractId}/commission`),
+  opportunityContracts: (prospectId: string, agreementId: string) => request<OpportunityContract[]>(`/opportunities/admin/company-prospects/${prospectId}/agreements/${agreementId}/contracts`),
+  opportunityContractGroups: (prospectId: string, followUpId: string) => request<{ id: string; name: string; ownerId: string }[]>(`/opportunities/admin/company-prospects/${prospectId}/follow-ups/${followUpId}/contract-groups`),
+  checkOpportunityContractDuplicates: (prospectId: string, reference: string) => post<{ items: OpportunityContractDuplicate[]; truncated: boolean }>(`/opportunities/admin/company-prospects/${prospectId}/contracts/duplicates/check`, { reference }),
+  createOpportunityContract: (prospectId: string, agreementId: string, data: { followUpId: string; artisanId: string; groupId: string | null; reference: string; amountExcludingTax: string; currency: string; replacesContractId: string | null }) => post<{ id: string }>(`/opportunities/admin/company-prospects/${prospectId}/agreements/${agreementId}/contracts`, data),
+  reviewOpportunityContract: (prospectId: string, agreementId: string, id: string, data: { decision: 'validate'; confirmed: true } | { decision: 'reject'; reason: string }) => post<{ id: string }>(`/opportunities/admin/company-prospects/${prospectId}/agreements/${agreementId}/contracts/${id}/review`, data),
+  invalidateOpportunityContract: (prospectId: string, agreementId: string, id: string, reason: string) => post<{ id: string }>(`/opportunities/admin/company-prospects/${prospectId}/agreements/${agreementId}/contracts/${id}/invalidate`, { confirmed: true, reason }),
+  opportunityCommission: (contractId: string) => request<OpportunityCommission | null>(`/opportunities/admin/company-prospects/contracts/${contractId}/commission`),
+  validateOpportunityCommission: (contractId: string, allocations: { party: 'company' | 'artisan' | 'platform' | 'other'; recipientId: string | null; amount: string }[]) => post<OpportunityCommission>(`/opportunities/admin/company-prospects/contracts/${contractId}/commission/validate`, { confirmed: true, allocations }),
+  payOpportunityCommission: (contractId: string, amount: string, paymentReference: string) => post<OpportunityCommission>(`/opportunities/admin/company-prospects/contracts/${contractId}/commission/pay`, { amount, paymentReference }),
+  correctOpportunityCommission: (contractId: string, totalAmount: string, reason: string) => post<OpportunityCommission>(`/opportunities/admin/company-prospects/contracts/${contractId}/commission/correct`, { totalAmount, reason }),
+  disputeOpportunityCommission: (contractId: string, reason: string) => post<OpportunityCommission>(`/opportunities/admin/company-prospects/contracts/${contractId}/commission/dispute`, { reason }),
+  cancelOpportunityCommission: (contractId: string, reason: string) => post<OpportunityCommission>(`/opportunities/admin/company-prospects/contracts/${contractId}/commission/cancel`, { reason }),
+  companyProspects: () => request<CompanyProspect[]>('/opportunities/admin/company-prospects'),
+  createCompanyProspect: (data: { name: string; sourceUrl: string; sourceObservedOn?: string | null; activity: string; location: string; trades: string[] }) => post<CompanyProspect>('/opportunities/admin/company-prospects', data),
+  checkCompanyProspectDuplicates: (data: { name: string; sourceUrl: string; excludeId?: string }) => post<{ items: CompanyProspectDuplicate[]; truncated: boolean }>('/opportunities/admin/company-prospects/duplicates/check', data),
+  reviewCompanyProspect: (id: string, status: 'verified' | 'rejected', revision: number) => post<CompanyProspect>(`/opportunities/admin/company-prospects/${id}/review`, { status, revision }),
+  updateCompanyProspect: (id: string, data: CompanyProspectDetails & { revision: number }) => patch<CompanyProspect>(`/opportunities/admin/company-prospects/${id}`, data),
+  companyProspectRevisions: (id: string) => request<CompanyProspectRevision[]>(`/opportunities/admin/company-prospects/${id}/revisions`),
+  companyOpportunityMatches: (id: string) => request<CompanyOpportunityMatch[]>(`/opportunities/admin/company-prospects/${id}/matches`),
+  companyFollowUps: (id: string) => request<CompanyFollowUp[]>(`/opportunities/admin/company-prospects/${id}/follow-ups`),
+  createCompanyFollowUp: (id: string, noticeId: string) => post<{ id: string }>(`/opportunities/admin/company-prospects/${id}/follow-ups/notices/${noticeId}`, {}),
+  addCompanyFollowUpEvent: (id: string, followUpId: string, data: { type: CompanyFollowUpEventType; details: string }) => post<{ id: string }>(`/opportunities/admin/company-prospects/${id}/follow-ups/${followUpId}/events`, data),
+  companyAccounts: (id: string) => request<CompanyAccountLink[]>(`/opportunities/admin/company-prospects/${id}/accounts`),
+  companyAccountCandidates: (id: string, query: string) => request<Pick<User, 'id' | 'name' | 'email' | 'role'>[]>(`/opportunities/admin/company-prospects/${id}/accounts/candidates?${new URLSearchParams({ q: query })}`),
+  linkCompanyAccount: (id: string, userId: string, evidenceReference: string) => post<{ id: string }>(`/opportunities/admin/company-prospects/${id}/accounts/${userId}`, { evidenceReference, confirmed: true }),
+  revokeCompanyAccount: (id: string, linkId: string, reason: string) => post<{ id: string }>(`/opportunities/admin/company-prospects/${id}/accounts/links/${linkId}/revoke`, { reason }),
+  companyAgreements: (id: string) => request<CompanyAgreement[]>(`/opportunities/admin/company-prospects/${id}/agreements`),
+  createCompanyAgreement: (id: string, data: { agreementReference: string; termsVersion: string; signedOn: string; commissionBasisPoints: number; confirmed: boolean }) => post<CompanyAgreement>(`/opportunities/admin/company-prospects/${id}/agreements`, data),
+  revokeCompanyAgreement: (id: string, agreementId: string, reason: string) => post<CompanyAgreement>(`/opportunities/admin/company-prospects/${id}/agreements/${agreementId}/revoke`, { reason }),
+  opportunityDisclosures: (agreementId: string) => request<OpportunityDisclosure[]>(`/opportunities/admin/agreements/${agreementId}/disclosures`),
+  disclosureRecipients: (agreementId: string, query: string) => request<Pick<User, 'id' | 'name' | 'email' | 'role'>[]>(`/opportunities/admin/agreements/${agreementId}/disclosures/recipients?${new URLSearchParams({ q: query })}`),
+  createOpportunityDisclosure: (agreementId: string, opportunityId: string, recipientId: string) => post<{ id: string }>(`/opportunities/admin/agreements/${agreementId}/disclosures/${opportunityId}/recipients/${recipientId}`),
+  revokeOpportunityDisclosure: (agreementId: string, disclosureId: string, reason: string) => post<{ id: string }>(`/opportunities/admin/agreements/${agreementId}/disclosures/${disclosureId}/revoke`, { reason }),
   opportunityConfig: () => request<OpportunityConfig>('/opportunities/config'),
-  opportunities: (skip = 0) => request<{ items: Opportunity[]; total: number; take: number }>(`/opportunities?skip=${skip}`),
+  opportunities: (skip = 0) => request<{ items: (Opportunity | RestrictedOpportunity)[]; total: number; take: number }>(`/opportunities?skip=${skip}`),
   opportunity: (id: string) => request<Opportunity>(`/opportunities/${id}`),
   opportunityPreferences: () => request<OpportunityPreferences>('/opportunities/preferences'),
   saveOpportunityPreferences: (data: OpportunityPreferences) => patch<OpportunityPreferences>('/opportunities/preferences', data),
@@ -108,7 +148,37 @@ export const api = {
   publishOpportunity: (id: string, data: { title: string; organization: string; location: string; summary: string; deadline: string; trades: string[] }) => post<Opportunity>(`/opportunities/admin/notices/${id}/publish`, data),
   archiveOpportunity: (id: string) => post<Opportunity>(`/opportunities/admin/notices/${id}/archive`),
 
-  register: (data: { email?: string; phone?: string; password: string; name: string; role: Role; gender?: 'female' | 'male' | 'cooperative' | 'other'; city?: string; district?: string; neighborhood?: string; partnerId?: string }) =>
+  createArtisanInvitation: (data: { name: string; email: string; phone?: string; whatsappOptIn: boolean }) =>
+    post<{ id: string; email: string; expiresAt: string; delivery: { email: boolean; whatsapp: boolean | null; whatsappErrorCode?: string } }>('/artisan-invitations/admin', data),
+  previewArtisanInvitation: (token: string) =>
+    post<{ name: string; email: string; expiresAt: string }>('/artisan-invitations/preview', { token }),
+  submitArtisanProspect: (data: { name: string; email: string; phone?: string; trade: string; region: string; sourceProposalId: string; emailConsent: boolean; whatsappOptIn: boolean }) =>
+    post<{ id: string; status: 'pending' }>('/artisan-prospects', data),
+  getArtisanProspects: () => request<{
+    id: string;
+    name: string;
+    email: string;
+    phone: string | null;
+    trade: string;
+    region: string;
+    sourceProposalId: string;
+    sourceGroupName: string;
+    sourceGroupUrl: string;
+    whatsappOptIn: boolean;
+    whatsappOptInAt: string | null;
+    emailConsentAt: string;
+    status: 'pending' | 'invited' | 'rejected';
+    createdAt: string;
+  }[]>('/artisan-prospects/admin'),
+  decideArtisanProspect: (id: string, decision: 'invite' | 'reject') =>
+    post<{ delivery?: { email: boolean; whatsapp: boolean | null; whatsappErrorCode?: string } }>(`/artisan-prospects/admin/${id}/decision`, { decision }),
+  getAgentMetrics: () => request<{
+    since: string;
+    automationMode: 'shadow' | 'auto';
+    agents: { agent: string; runs: number; automatic: number; automaticCompleted: number; completed: number; reviewRequired: number; autonomousRate: number }[];
+  }>('/agents/metrics'),
+
+  register: (data: { email?: string; phone?: string; password: string; name: string; role: Role; gender?: 'female' | 'male' | 'cooperative' | 'other'; city?: string; district?: string; neighborhood?: string; partnerId?: string; invitationToken?: string }) =>
     post<User & { developmentOtp?: string; accountStatus?: string; verificationEmailSent?: boolean }>('/auth/register', data),
 
   login: (data: { identifier: string; password: string }) => post<AuthSession>('/auth/login', data),
@@ -763,7 +833,19 @@ export const api = {
       deliveryAddress?: string;
     }) => post(`/service-orders/${id}/client/resubmit-details`, data),
 
-    createCustomerRequest: (data: { category: string; city: string; district?: string; neighborhood?: string; description: string; budgetMin?: number; budgetMax?: number; requestedDate?: string; contactPreference?: 'platform' | 'whatsapp' | 'both'; contactPhone?: string; requestType?: 'personal' | 'business'; organizationName?: string; requestedQuantity?: number }) => post<{ id: string }>('/customer-requests', data),
+    qualifyCustomerRequest: (data: { category?: string; city: string; district?: string; neighborhood?: string; description: string; budgetMin?: number; budgetMax?: number; requestedDate?: string; contactPreference?: 'platform' | 'whatsapp' | 'both'; contactPhone?: string; requestType?: 'personal' | 'business'; organizationName?: string; requestedQuantity?: number }) => post<
+      | { status: 'needs_information'; missingFields: string[]; message: string }
+      | { status: 'ready'; request: { id: string }; qualification: { category: string; city: string; district?: string; neighborhood?: string; description: string; confidence: number }; automation: { mode: 'shadow' | 'auto'; distribution: 'completed' | 'review_required' | 'no_match' } }
+    >('/agents/qualification', data),
+    distributeCustomerRequest: (requestId: string, artisanIds?: string[]) => post<{
+      success: boolean;
+      contactedArtisanIds: string[];
+      alreadyDistributed?: boolean;
+    }>('/agents/distribution', { requestId, artisanIds }),
+    followUpCustomerRequest: (requestId: string, action: 'mark-delivered' | 'complete') => post<
+      | { status: 'delivered'; request: { id: string }; nextAction: 'invite-review'; message: string }
+      | { status: 'completed'; request: { id: string }; message: string }
+    >('/agents/follow-up', { requestId, action }),
 
     uploadCustomerRequestPhotos: async (id: string, files: File[]) => {
       const form = new FormData();

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
 import { api } from '@/lib/api';
@@ -23,6 +23,8 @@ export default function AdminCustomerRequestsPage() {
   const [selectedArtisans, setSelectedArtisans] = useState<Record<string, string[]>>({});
   const [candidateLoadingId, setCandidateLoadingId] = useState<string | null>(null);
   const [followUpSendingId, setFollowUpSendingId] = useState<string | null>(null);
+  const [invitationDraft, setInvitationDraft] = useState({ name: '', email: '', phone: '', whatsappOptIn: false });
+  const [invitationSending, setInvitationSending] = useState(false);
   const { data: requests, isLoading, mutate } = useSWR(
     user?.role === 'admin' ? 'admin-unmatched-customer-requests' : null,
     api.getAdminUnmatchedCustomerRequests,
@@ -58,6 +60,33 @@ export default function AdminCustomerRequestsPage() {
     }
   };
 
+  const sendArtisanInvitation = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setInvitationSending(true);
+    setNotice('');
+    try {
+      const result = await api.createArtisanInvitation({
+        name: invitationDraft.name,
+        email: invitationDraft.email,
+        phone: invitationDraft.whatsappOptIn ? invitationDraft.phone : undefined,
+        whatsappOptIn: invitationDraft.whatsappOptIn,
+      });
+      const whatsappMessage = invitationDraft.whatsappOptIn
+        ? result.delivery.whatsapp
+          ? (english ? ' WhatsApp invitation sent too.' : ' Invitation WhatsApp envoyée également.')
+          : result.delivery.whatsappErrorCode === 'DISABLED'
+            ? (english ? ' WhatsApp is disabled for this environment; the email was sent.' : ' WhatsApp est désactivé dans cet environnement ; le courriel a été envoyé.')
+            : (english ? ' The email was sent, but WhatsApp delivery failed.' : ' Le courriel a été envoyé, mais la livraison WhatsApp a échoué.')
+        : '';
+      setNotice((english ? `Invitation email sent to ${result.email}.` : `Invitation envoyée par courriel à ${result.email}.`) + whatsappMessage);
+      setInvitationDraft({ name: '', email: '', phone: '', whatsappOptIn: false });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : (english ? 'Could not send the artisan invitation.' : 'Impossible d’envoyer l’invitation artisan.'));
+    } finally {
+      setInvitationSending(false);
+    }
+  };
+
   const loadCandidates = async (request: UnmatchedRequest) => {
     setCandidateLoadingId(request.id);
     setNotice('');
@@ -79,7 +108,7 @@ export default function AdminCustomerRequestsPage() {
     setSendingId(request.id);
     setNotice('');
     try {
-      await api.assignBusinessRequestArtisans(request.id, artisanIds);
+      await api.distributeCustomerRequest(request.id, artisanIds);
       setNotice(english ? `${artisanIds.length} artisan(s) contacted for this brief.` : `${artisanIds.length} artisan(s) sélectionné(s) pour ce brief.`);
       await mutate();
     } catch (error) {
@@ -135,6 +164,43 @@ export default function AdminCustomerRequestsPage() {
             ))}
           </ul>
         ) : null}
+      </section>
+      <section className="space-y-4 rounded-lg border border-stone-200 bg-white p-5">
+        <div>
+          <h2 className="text-lg font-semibold text-stone-900">{english ? 'Invite an artisan' : 'Inviter un artisan'}</h2>
+          <p className="mt-1 text-sm text-stone-600">
+            {english
+              ? 'Enter a candidate you have identified. The invitation is sent immediately; the candidate creates and verifies their own account.'
+              : 'Saisissez un candidat que vous avez identifié. L’invitation est envoyée immédiatement ; le candidat crée et vérifie lui-même son compte.'}
+          </p>
+        </div>
+        <form onSubmit={sendArtisanInvitation} className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-medium text-stone-700">
+            {english ? 'Candidate name *' : 'Nom du candidat *'}
+            <input required maxLength={120} value={invitationDraft.name} onChange={(event) => setInvitationDraft((current) => ({ ...current, name: event.target.value }))} className="field mt-1" />
+          </label>
+          <label className="text-sm font-medium text-stone-700">
+            {english ? 'Email *' : 'Courriel *'}
+            <input required type="email" maxLength={254} value={invitationDraft.email} onChange={(event) => setInvitationDraft((current) => ({ ...current, email: event.target.value }))} className="field mt-1" />
+          </label>
+          <label className="flex items-start gap-2 text-sm text-stone-700 sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={invitationDraft.whatsappOptIn}
+              onChange={(event) => setInvitationDraft((current) => ({ ...current, whatsappOptIn: event.target.checked, phone: event.target.checked ? current.phone : '' }))}
+            />
+            {english ? 'The candidate explicitly agreed to receive this invitation on WhatsApp.' : 'Le candidat a explicitement accepté de recevoir cette invitation par WhatsApp.'}
+          </label>
+          {invitationDraft.whatsappOptIn ? (
+            <label className="text-sm font-medium text-stone-700 sm:col-span-2">
+              {english ? 'WhatsApp number *' : 'Numéro WhatsApp *'}
+              <input required type="tel" maxLength={32} value={invitationDraft.phone} onChange={(event) => setInvitationDraft((current) => ({ ...current, phone: event.target.value }))} placeholder="+237..." className="field mt-1" />
+            </label>
+          ) : null}
+          <button type="submit" disabled={invitationSending} className="w-fit rounded-md bg-amber-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 sm:col-span-2">
+            {invitationSending ? (english ? 'Sending…' : 'Envoi…') : (english ? 'Send invitation' : 'Envoyer l’invitation')}
+          </button>
+        </form>
       </section>
       {isLoading ? <p className="text-sm text-stone-600">{english ? 'Loading requests…' : 'Chargement des demandes…'}</p> : null}
       {!isLoading && !requests?.length ? <p className="rounded-md border border-stone-200 bg-white p-5 text-sm text-stone-600">{english ? 'No unmatched requests to handle.' : 'Aucune demande sans artisan à traiter.'}</p> : null}

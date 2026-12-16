@@ -6,6 +6,7 @@ import { AuthController } from './auth.controller.js';
 import { UsersModule } from '../users/users.module.js';
 import { EmailModule } from '../email/email.module.js';
 import { SmsModule } from '../sms/sms.module.js';
+import { ArtisanInvitationsModule } from '../artisan-invitations/artisan-invitations.module.js';
 
 // Global : le JwtAuthGuard enregistré au niveau applicatif a besoin de JwtService.
 @Global()
@@ -23,6 +24,7 @@ import { SmsModule } from '../sms/sms.module.js';
     UsersModule,
     EmailModule,
     SmsModule,
+    ArtisanInvitationsModule,
   ],
   controllers: [AuthController],
   providers: [AuthService],

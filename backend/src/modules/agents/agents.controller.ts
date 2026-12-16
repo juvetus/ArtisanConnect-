@@ -1,9 +1,10 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { AdminGuard } from '../auth/admin.guard.js';
 import { DistributionAgentService, type DistributionAgentInput } from './distribution-agent.service.js';
 import { FollowUpAgentService, type FollowUpAgentInput } from './follow-up-agent.service.js';
 import { QualificationAgentService, type QualificationAgentInput } from './qualification-agent.service.js';
+import { AgentExecutionsService } from '../agent-executions/agent-executions.service.js';
 
 @Controller('agents')
 export class AgentsController {
@@ -11,6 +12,7 @@ export class AgentsController {
     private readonly qualificationAgent: QualificationAgentService,
     private readonly distributionAgent: DistributionAgentService,
     private readonly followUpAgent: FollowUpAgentService,
+    private readonly executions: AgentExecutionsService,
   ) {}
 
   @Post('qualification')
@@ -22,6 +24,12 @@ export class AgentsController {
   @Post('distribution')
   distribute(@Body() input: DistributionAgentInput) {
     return this.distributionAgent.distribute(input);
+  }
+
+  @UseGuards(AdminGuard)
+  @Get('metrics')
+  metrics() {
+    return this.executions.metrics();
   }
 
   @Post('follow-up')

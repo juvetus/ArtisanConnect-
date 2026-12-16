@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Repository } from 'typeorm';
+import { In, IsNull, LessThan, LessThanOrEqual, Repository } from 'typeorm';
 import { isDemoMode } from '../../demo-mode.js';
 import { CustomerRequest, Listing, Service, ServiceReview, Shop, User } from '../../entities/index.js';
 import type { ContactPreference, CustomerRequestType } from '../../entities/customer-request.entity.js';
@@ -11,6 +11,8 @@ import { MomoService } from '../momo/momo.service.js';
 
 /** Une demande est adressée à quelques artisans pertinents, pas à toute la place de marché. */
 const MAX_TARGETED_ARTISANS = 5;
+const AUTO_DISTRIBUTION_MIN_SCORE = 70;
+const MAX_AUTOMATIC_REMINDERS = 2;
 const MAX_REQUEST_PHOTOS = 5;
 const ALLOWED_PHOTO_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 const CUSTOMER_REQUEST_FOLLOW_UP_DELAY_HOURS = 24;
@@ -248,13 +250,16 @@ export class CustomerRequestsService {
     if (request.requestType === 'business') request.status = 'contacted';
     await this.requests.save(request);
 
-    const summary = `${request.category} à ${request.neighborhood ? `${request.neighborhood}, ` : ''}${request.city} : ${request.description.slice(0, 140)}`;
+    const isBusinessRequest = request.requestType === 'business';
+    const summary = isBusinessRequest
+      ? `Brief B2B de ${request.organizationName} : ${request.requestedQuantity} unité(s) de ${request.category} à ${request.city}. Consultez la demande et répondez avec votre proposition.`
+      : `${request.category} à ${request.neighborhood ? `${request.neighborhood}, ` : ''}${request.city} : ${request.description.slice(0, 140)}`;
     await Promise.all(selected.map(async (artisan) => {
       try {
         await this.notifications.notify({
           recipientId: artisan.id,
           type: 'new_order',
-          title: 'Nouvelle demande client pour vous',
+          title: isBusinessRequest ? 'Nouvelle opportunité professionnelle B2B' : 'Nouvelle demande client pour vous',
           content: summary,
           link: '/artisan/customer-requests',
           relatedId: request.id,
@@ -267,12 +272,47 @@ export class CustomerRequestsService {
     return { success: true, contactedArtisanIds: request.contactedArtisanIds, alreadyDistributed: false };
   }
 
+  async autoDistributeForQualification(requestId: string, execute: boolean) {
+    const request = await this.requests.findOne({ where: { id: requestId } });
+    if (!request) throw new NotFoundException('Demande introuvable');
+    if (request.requestType !== 'personal' || request.status !== 'new') {
+      return { status: 'review_required' as const, confidence: null, candidateCount: 0 };
+    }
+    if (request.contactedArtisanIds?.length) {
+      return { status: 'completed' as const, confidence: 100, candidateCount: request.contactedArtisanIds.length };
+    }
+
+    const ranked = await this.rankArtisansForRequest(request);
+    const eligible = ranked.filter((candidate) => candidate.score >= AUTO_DISTRIBUTION_MIN_SCORE);
+    if (!eligible.length) {
+      return {
+        status: ranked.length ? 'review_required' as const : 'no_match' as const,
+        confidence: ranked[0]?.score ?? 0,
+        candidateCount: ranked.length,
+      };
+    }
+    if (!execute) {
+      return { status: 'review_required' as const, confidence: eligible[0].score, candidateCount: eligible.length };
+    }
+
+    const result = await this.distributeForAgent(requestId, eligible.map(({ artisan }) => artisan.id));
+    return {
+      status: 'completed' as const,
+      confidence: eligible[0].score,
+      candidateCount: result.contactedArtisanIds.length,
+    };
+  }
+
   /**
    * Sélectionne les 5 artisans les plus pertinents (métier, ville, quartier, vérification).
    * Sans correspondance, la demande reste visible dans les opportunités plutôt que d'être
    * envoyée à tout le monde.
    */
   private async selectArtisansForRequest(request: CustomerRequest, candidateArtisanIds?: string[]): Promise<User[]> {
+    return (await this.rankArtisansForRequest(request, candidateArtisanIds)).map(({ artisan }) => artisan);
+  }
+
+  private async rankArtisansForRequest(request: CustomerRequest, candidateArtisanIds?: string[]): Promise<Array<{ artisan: User; score: number }>> {
     const artisans = await this.users.find({
       where: { role: 'artisan', isActive: true, ...(candidateArtisanIds?.length ? { id: In(candidateArtisanIds) } : {}) },
     });
@@ -309,7 +349,7 @@ export class CustomerRequestsService {
       // Premium ne remplace jamais la pertinence métier : il départage à score égal.
       .sort((first, second) => second.score - first.score || Number(second.premium) - Number(first.premium))
       .slice(0, MAX_TARGETED_ARTISANS)
-      .map((candidate) => candidate.artisan);
+      .map(({ artisan, score }) => ({ artisan, score }));
   }
 
   private reviewStats(artisanId: string, reviews: ServiceReview[]) {
@@ -520,6 +560,99 @@ export class CustomerRequestsService {
     })));
     const notifiedCount = results.filter((result) => result.status === 'fulfilled').length;
     return { success: notifiedCount > 0, notifiedCount, pendingCount: pendingArtisanIds.length };
+  }
+
+  async processAutomaticFollowUps(execute: boolean) {
+    const now = new Date();
+    const cooldownCutoff = new Date(now.getTime() - CUSTOMER_REQUEST_FOLLOW_UP_DELAY_HOURS * 60 * 60 * 1000);
+    const requests = await this.requests.find({
+      where: {
+        requestType: 'personal',
+        status: In(['new', 'contacted']),
+        createdAt: LessThanOrEqual(cooldownCutoff),
+        automaticReminderCount: LessThan(MAX_AUTOMATIC_REMINDERS),
+      },
+      order: { createdAt: 'ASC' },
+      take: 200,
+    });
+    let eligibleRequests = 0;
+    let notifiedRequests = 0;
+    let notifiedArtisans = 0;
+    let failedNotifications = 0;
+    const actions: Array<{ requestId: string; eligibleArtisans: number; notifiedArtisans: number; failedNotifications: number }> = [];
+
+    for (const request of requests) {
+      if (request.isDemo === true || (request.lastAutomaticReminderAt && request.lastAutomaticReminderAt > cooldownCutoff)) continue;
+      const respondedIds = new Set((request.responses ?? []).map((response) => response.artisanId));
+      const pendingArtisanIds = (request.contactedArtisanIds ?? []).filter((artisanId) => !respondedIds.has(artisanId));
+      const recipients = await Promise.all(pendingArtisanIds.map(async (artisanId) => (
+        await this.notifications.hasRecent(artisanId, request.id, CUSTOMER_REQUEST_FOLLOW_UP_NOTIFICATION_TITLE, cooldownCutoff)
+          ? null
+          : artisanId
+      )));
+      const eligibleArtisanIds = recipients.filter((artisanId): artisanId is string => artisanId !== null);
+      if (!eligibleArtisanIds.length) continue;
+      if (!execute) {
+        eligibleRequests += 1;
+        actions.push({
+          requestId: request.id,
+          eligibleArtisans: eligibleArtisanIds.length,
+          notifiedArtisans: 0,
+          failedNotifications: 0,
+        });
+        continue;
+      }
+
+      const claim = await this.requests.createQueryBuilder()
+        .update(CustomerRequest)
+        .set({
+          automaticReminderCount: () => '"automaticReminderCount" + 1',
+          lastAutomaticReminderAt: now,
+        })
+        .where('"id" = :id', { id: request.id })
+        .andWhere('"status" IN (:...statuses)', { statuses: ['new', 'contacted'] })
+        .andWhere('"requestType" = :requestType', { requestType: 'personal' })
+        .andWhere('"automaticReminderCount" < :maxCount', { maxCount: MAX_AUTOMATIC_REMINDERS })
+        .andWhere('("lastAutomaticReminderAt" IS NULL OR "lastAutomaticReminderAt" <= :cutoff)', { cutoff: cooldownCutoff })
+        .execute();
+      if (claim.affected !== 1) continue;
+      eligibleRequests += 1;
+
+      const summary = `${request.category} à ${request.neighborhood ? `${request.neighborhood}, ` : ''}${request.city}`;
+      const results = await Promise.allSettled(eligibleArtisanIds.map((recipientId) => this.notifications.notify({
+        recipientId,
+        type: 'new_order',
+        title: CUSTOMER_REQUEST_FOLLOW_UP_NOTIFICATION_TITLE,
+        content: `Rappel : une demande client correspondant à votre métier attend toujours votre réponse. ${summary}. Consultez la demande et répondez si vous êtes disponible.`,
+        link: '/artisan/customer-requests',
+        relatedId: request.id,
+      })));
+      const sent = results.filter((result) => result.status === 'fulfilled').length;
+      const failed = results.length - sent;
+      notifiedArtisans += sent;
+      failedNotifications += failed;
+      actions.push({
+        requestId: request.id,
+        eligibleArtisans: eligibleArtisanIds.length,
+        notifiedArtisans: sent,
+        failedNotifications: failed,
+      });
+      if (sent) {
+        notifiedRequests += 1;
+      } else {
+        await this.requests.createQueryBuilder()
+          .update(CustomerRequest)
+          .set({
+            automaticReminderCount: () => '"automaticReminderCount" - 1',
+            lastAutomaticReminderAt: null,
+          })
+          .where('"id" = :id', { id: request.id })
+          .andWhere('"lastAutomaticReminderAt" = :lastReminderAt', { lastReminderAt: now })
+          .execute();
+      }
+    }
+
+    return { eligibleRequests, notifiedRequests, notifiedArtisans, failedNotifications, actions };
   }
 
   async replyAsAdmin(requestId: string, message: string) {

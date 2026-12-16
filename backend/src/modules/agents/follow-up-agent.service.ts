@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { CustomerRequestsService } from '../customer-requests/customer-requests.service.js';
+import { AgentExecutionsService } from '../agent-executions/agent-executions.service.js';
 
 export type FollowUpAgentInput = {
   requestId: string;
@@ -8,11 +9,22 @@ export type FollowUpAgentInput = {
 
 @Injectable()
 export class FollowUpAgentService {
-  constructor(private readonly customerRequests: CustomerRequestsService) {}
+  constructor(
+    private readonly customerRequests: CustomerRequestsService,
+    private readonly executions: AgentExecutionsService,
+  ) {}
 
   async followUp(userId: string, input: FollowUpAgentInput) {
     if (input.action === 'mark-delivered') {
       const request = await this.customerRequests.markDelivered(userId, input.requestId);
+      await this.executions.record({
+        agent: 'follow-up',
+        trigger: 'artisan',
+        outcome: 'completed',
+        automatic: false,
+        requestId: input.requestId,
+        details: { action: input.action },
+      });
       return {
         status: 'delivered' as const,
         request,
@@ -22,6 +34,14 @@ export class FollowUpAgentService {
     }
     if (input.action === 'complete') {
       const request = await this.customerRequests.complete(userId, input.requestId);
+      await this.executions.record({
+        agent: 'follow-up',
+        trigger: 'client',
+        outcome: 'completed',
+        automatic: false,
+        requestId: input.requestId,
+        details: { action: input.action },
+      });
       return {
         status: 'completed' as const,
         request,

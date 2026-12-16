@@ -9,6 +9,7 @@ import type { User } from '../../entities/user.entity.js';
 import { isDemoMode } from '../../demo-mode.js';
 import { SmsService } from '../sms/sms.service.js';
 import { isEmail, isUUID } from 'class-validator';
+import { ArtisanInvitationsService } from '../artisan-invitations/artisan-invitations.service.js';
 
 @Injectable()
 export class AuthService {
@@ -20,6 +21,7 @@ export class AuthService {
     private emailService: EmailService,
     private smsService: SmsService,
     private config: ConfigService,
+    private artisanInvitations: ArtisanInvitationsService,
   ) {}
 
   private getFrontendUrl(): string {
@@ -56,9 +58,12 @@ export class AuthService {
     return `+237${digits.replace(/^0/, '')}`;
   }
 
-  async register(contact: { email?: string; phone?: string; city?: string; district?: string; neighborhood?: string; partnerId?: string }, password: string, name: string, role: 'artisan' | 'client' | 'institution' = 'client', gender?: 'female' | 'male' | 'cooperative' | 'other') {
+  async register(contact: { email?: string; phone?: string; city?: string; district?: string; neighborhood?: string; partnerId?: string; invitationToken?: string }, password: string, name: string, role: 'artisan' | 'client' | 'company' | 'institution' = 'client', gender?: 'female' | 'male' | 'cooperative' | 'other') {
     if (role === 'institution') {
       throw new BadRequestException('La création de partenaires est réservée à l’administration.');
+    }
+    if (!['artisan', 'client', 'company'].includes(role)) {
+      throw new BadRequestException('Rôle d’inscription invalide.');
     }
     const rawEmail = typeof contact.email === 'string' ? contact.email.trim() : '';
     if (rawEmail && (rawEmail.length > 254 || !isEmail(rawEmail, { require_tld: true, allow_ip_domain: false }))) {
@@ -70,6 +75,15 @@ export class AuthService {
     const existing = email ? await this.usersService.findByEmail(email) : await this.usersService.findByPhone(phone!);
     if (existing) {
       throw new ConflictException(email ? 'Email already registered' : 'Phone already registered');
+    }
+
+    let invitationId: string | undefined;
+    const invitationToken = contact.invitationToken?.trim();
+    if (invitationToken) {
+      if (role !== 'artisan' || !email || phone) {
+        throw new BadRequestException('Cette invitation doit être utilisée avec son adresse email pour créer un compte artisan.');
+      }
+      invitationId = await this.artisanInvitations.validateForRegistration(invitationToken, email);
     }
 
     let partnerId: string | undefined;
@@ -104,6 +118,7 @@ export class AuthService {
       { city: contact.city, district: contact.district, neighborhood: contact.neighborhood },
       partnerId,
     );
+    if (invitationId) await this.artisanInvitations.markRegistered(invitationId, user.id);
     await this.usersService.update(user.id, { isDemo: isDemoMode() });
     if (phone) await this.usersService.update(user.id, { phone, whatsappPhone: phone });
 
@@ -243,6 +258,7 @@ export class AuthService {
     }
 
     const updatedUser = await this.usersService.markEmailVerified(user.id);
+    await this.artisanInvitations.markAcceptedByUser(user.id);
     return {
       success: true,
       message: 'Votre adresse email a été vérifiée avec succès.',

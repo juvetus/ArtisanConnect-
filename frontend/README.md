@@ -20,6 +20,13 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Phone authentication
+
+Phone login and registration are disabled when
+`NEXT_PUBLIC_PHONE_AUTH_ENABLED` is absent or set to anything other than `true`.
+Set it to `true` in the deployment environment when Bravo SMS transactions are
+funded, then rebuild or redeploy the frontend to restore those options.
+
 ## Product photos
 
 In the workshop listing form, the product name is entered under "Nom du produit".

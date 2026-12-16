@@ -83,7 +83,7 @@ export class UsersController {
       throw new ForbiddenException('Vous ne pouvez modifier que votre profil');
     }
     // Ni le rôle, ni l'email, ni le mot de passe ne se changent par ce point d'entrée.
-    const { role: _r, email: _e, passwordHash: _p, id: _i, ...safeData } = updateData;
+    const { role: _r, email: _e, passwordHash: _p, id: _i, partnerId: _partner, ...safeData } = updateData;
     return this.usersService.update(id, safeData);
   }
 }

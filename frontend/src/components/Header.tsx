@@ -178,6 +178,16 @@ export function Header() {
                   {language === 'en' ? 'Group connectors' : 'Connecteurs de groupes'}
                 </Link>
               )}
+              {user.role === 'admin' && (
+                <Link href="/admin/artisan-prospects" className={navLinkClass('/admin/artisan-prospects')}>
+                  {language === 'en' ? 'Artisan recruitment' : 'Candidatures artisans'}
+                </Link>
+              )}
+              {user.role === 'admin' && (
+                <Link href="/admin/agents" className={navLinkClass('/admin/agents')}>
+                  {language === 'en' ? 'Agent autonomy' : 'Autonomie des agents'}
+                </Link>
+              )}
               {user.role === 'artisan' && (
                 <Link href="/shop/create" className={navLinkClass('/shop/create')}>
                   {t('nav_create_shop')}
@@ -221,6 +231,11 @@ export function Header() {
               {user.role === 'artisan' && (
                 <Link href="/opportunities" className={navLinkClass('/opportunities')}>
                   {language === 'en' ? 'Tenders & groups' : 'Appels d’offres & groupements'}
+                </Link>
+              )}
+              {user.role === 'company' && (
+                <Link href="/opportunities" className={navLinkClass('/opportunities')}>
+                  {language === 'en' ? 'Tenders' : 'Appels d’offres'}
                 </Link>
               )}
               {user.role === 'artisan' && (

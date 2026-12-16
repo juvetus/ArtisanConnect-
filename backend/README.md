@@ -73,6 +73,26 @@ aux e-mails : `BREVO_API_KEY`, utilisee par les SMS, n'est pas modifiee.
 - Sans la cle email, le transport SMTP conserve son fonctionnement et ses variables
   `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER` et `SMTP_PASSWORD`.
   Railway Hobby bloque le SMTP sortant ; utiliser HTTPS sur ce forfait.
+
+## Invitations d'artisans
+
+L'administration peut envoyer une invitation depuis le suivi des demandes clients. Le candidat
+crée son propre compte artisan avec le lien à usage unique, puis doit vérifier son adresse email.
+Le lien expire après sept jours. Les invitations sont limitées aux contacts saisis par
+l'administration ou aux candidatures transmises volontairement depuis un appel à artisans.
+
+Les connecteurs Meta et Google recherchent uniquement les groupes accessibles au compte ou au
+domaine autorisé ; ils ne recherchent pas les membres et n'extraient aucune coordonnée personnelle.
+Après validation d'un groupe, l'administration peut insérer un appel à artisans dans le message.
+Le lien associe la candidature au groupe et ne devient actif qu'après confirmation de l'envoi.
+L'artisan intéressé transmet lui-même son nom, son email, son métier et sa région via
+`/artisan-interest`, avec accord de contact email. L'accord WhatsApp est facultatif et séparé.
+Les candidatures sont consultables dans `/admin/artisan-prospects` ; l'invitation email/WhatsApp
+n'est envoyée qu'après validation individuelle par un administrateur.
+
+L'email est obligatoire. WhatsApp n'est utilisé que si le candidat a explicitement consenti et
+si `ARTISAN_INVITATION_WHATSAPP_ENABLED=true`; ce paramètre reste `false` par défaut, séparément
+des alertes d'opportunités.
 - Un refus HTTP, une expiration ou une reponse sans `messageId` est signale dans les
   journaux et retourne un echec. Il n'y a ni repli SMTP ni nouvelle tentative automatique
   apres un echec HTTPS, pour eviter les doubles envois. Un `messageId` confirme
@@ -81,6 +101,26 @@ aux e-mails : `BREVO_API_KEY`, utilisee par les SMS, n'est pas modifiee.
 Configurer la cle uniquement dans les variables du backend de l'environnement concerne,
 jamais dans le frontend, les journaux ou Git, puis redeployer. Ne pas modifier les cles SMS.
 Les alertes d'opportunites restent soumises a `OPPORTUNITY_EMAIL_ENABLED` et au consentement.
+
+## Automatisation des agents
+
+`AGENT_AUTOMATION_MODE` vaut `shadow` par défaut. Dans ce mode, la qualification et les
+recommandations sont journalisées sans distribution automatique ni relance programmée. Après
+validation en staging, `auto` active les notifications internes pour les demandes personnelles
+complètes dont les meilleurs artisans atteignent un score de pertinence d'au moins 70/100
+(correspondance métier et ville requises). Les demandes B2B et les cas sans correspondance forte
+restent à traiter par l'administration.
+
+En mode `auto`, une tâche horaire peut relancer au plus deux fois, avec au moins 24 heures
+d'intervalle, les artisans ciblés qui n'ont pas répondu à une demande personnelle. Les relances
+sont des notifications dans la plateforme, pas des emails ou messages WhatsApp. Les invitations
+de recrutement, publications externes, contrats, commissions, paiements et litiges restent soumis
+à une action humaine.
+
+Les exécutions non sensibles sont consignées sans enregistrer le contenu des demandes. Le tableau
+`/admin/agents` affiche sur 30 jours le taux d'actions terminées automatiquement rapporté aux
+exécutions enregistrées ; ce taux mesure l'autonomie, pas la qualité. Vérifier également les
+corrections admin, réponses des artisans et incidents avant d'élargir l'automatisation.
 
 ## Filtres geographiques de l'espace institution
 
@@ -221,12 +261,17 @@ npm run test -- src/modules/opportunities/opportunity-sources.spec.ts
 
 # Workflow PostgreSQL isole : uniquement une base locale, schema temporaire cree puis supprime
 $env:OPPORTUNITY_INTEGRATION='true'
-node --env-file=.env node_modules\vitest\vitest.mjs run src/modules/opportunities/opportunities.integration.spec.ts
+node --env-file=.env node_modules\vitest\vitest.mjs run src/modules/opportunities/opportunities.integration.spec.ts src/modules/opportunities/opportunity-commissions.integration.spec.ts
 ```
 
 Le test PostgreSQL ne modifie pas les tables applicatives existantes. Il couvre la migration,
 l'acces, la file de collecte, la deduplication, la validation humaine, l'IA invalide,
-le ciblage, le consentement, les echecs de canaux et les acceptations concurrentes d'un groupement.
+le ciblage, le consentement, les echecs de canaux, les acceptations concurrentes d'un groupement
+et le cycle de vie des commissions dans un schema temporaire cree puis supprime.
+
+L'annulation de la validation d'un contrat annule sa commission non payee, qui ne peut plus
+etre corrigee ni payee. Si la commission est deja payee, l'annulation du contrat est bloquee :
+sa regularisation doit etre traitee separement.
 
 ## Deployment
 

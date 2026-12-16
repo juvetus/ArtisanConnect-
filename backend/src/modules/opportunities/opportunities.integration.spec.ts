@@ -9,8 +9,17 @@ import { ArtisanFormalization, Notification, User } from '../../entities/index.j
 import { OpportunitiesService } from './opportunities.service.js';
 import { OpportunityAlertsService } from './opportunity-alerts.service.js';
 import { OpportunityWatch1761300000000 } from '../../database/migrations/1761300000000-opportunity-watch.js';
+import { OpportunityCollectionQuality1762400000000 } from '../../database/migrations/1762400000000-opportunity-collection-quality.js';
+import { OpportunityWhatsAppDelivery1762600000000 } from '../../database/migrations/1762600000000-opportunity-whatsapp-delivery.js';
 import * as sources from './opportunity-sources.js';
 import { OpportunitiesController } from './opportunities.controller.js';
+import { CompanyProspect } from '../../entities/company-prospect.entity.js';
+import { CompanyAgreement } from '../../entities/company-agreement.entity.js';
+import { OpportunityDisclosure } from '../../entities/opportunity-disclosure.entity.js';
+import { CompanyAccountLink } from '../../entities/company-account-link.entity.js';
+import { CompanyAccountsService } from './company-accounts.service.js';
+import { OpportunityDisclosuresService } from './opportunity-disclosures.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 const enabled = process.env.OPPORTUNITY_INTEGRATION === 'true';
 const schema = `opportunity_test_${randomUUID().replaceAll('-', '')}`;
@@ -34,7 +43,7 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
       type: 'postgres', host, port: Number(process.env.DB_PORT || 5432),
       username: process.env.DB_USERNAME || 'artisan', password: process.env.DB_PASSWORD,
       database: process.env.DB_DATABASE || 'artisan_connect', schema,
-      entities: [...Object.values(entities), ...OPPORTUNITY_ENTITIES],
+      entities: [...Object.values(entities), ...OPPORTUNITY_ENTITIES, CompanyProspect, CompanyAgreement, OpportunityDisclosure, CompanyAccountLink],
       synchronize: false, extra: { options: `-c search_path=${schema},public` },
     });
     await db.initialize();
@@ -54,6 +63,7 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
   beforeEach(async () => {
     config.set('OPPORTUNITY_WHATSAPP_ENABLED', 'true');
     config.set('OPPORTUNITY_EMAIL_ENABLED', 'true');
+    config.set('OPPORTUNITY_DISCLOSURE_ENFORCED', 'false');
     email.send.mockClear();
     whatsapp.sendNotificationDetailed.mockClear();
     email.send.mockResolvedValue(true);
@@ -92,6 +102,8 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
       await migration.down(runner);
       await migration.up(runner);
       await migration.up(runner);
+      await new OpportunityCollectionQuality1762400000000().up(runner);
+      await new OpportunityWhatsAppDelivery1762600000000().up(runner);
     }
     finally { await runner.release(); }
     expect(await db.getRepository(Opportunity).count()).toBe(0);
@@ -271,5 +283,112 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
     await service.leaveGroup(group.id, accepted.userId);
     await service.closeGroup(group.id, owner.id);
     await expect(service.joinGroup(group.id, visitor.id)).rejects.toThrow('fermé');
+  });
+
+  it('hides notice details and group data until individually authorized, and revokes access', async () => {
+    const owner = await artisan(), visitor = await artisan(), client = await artisan({ role: 'client' }), company = await artisan({ role: 'company' }), otherCompany = await artisan({ role: 'company' });
+    const notice = await published();
+    const controller = new OpportunitiesController(service, alerts);
+    const ownerAuth = { id: owner.id, email: owner.email, role: 'artisan' as const };
+    const clientAuth = { id: client.id, email: client.email, role: 'client' as const };
+    const companyAuth = { id: company.id, email: company.email, role: 'company' as const };
+    const otherCompanyAuth = { id: otherCompany.id, email: otherCompany.email, role: 'company' as const };
+    expect(await controller.detail(ownerAuth, notice.id)).toMatchObject({ title: notice.title });
+    await expect(controller.detail(clientAuth, notice.id)).rejects.toThrow('comptes autorisés');
+    await expect(controller.detail(companyAuth, notice.id)).rejects.toThrow('comptes autorisés');
+    await expect(controller.groups(companyAuth, notice.id)).rejects.toThrow('comptes autorisés');
+    config.set('OPPORTUNITY_DISCLOSURE_ENFORCED', 'true');
+    expect((await service.list(false, 0, owner.id)).items).toEqual([{ id: notice.id, restricted: true }]);
+    await expect(controller.detail(ownerAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    await expect(controller.detail(clientAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    await expect(controller.detail(companyAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    await expect(controller.groups(companyAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    await expect(service.groups(notice.id, owner.id)).rejects.toThrow('autorisation administrative');
+    await expect(service.recommendations(notice.id, owner.id)).rejects.toThrow('autorisation administrative');
+    await expect(service.createGroup(notice.id, owner.id, { name: 'Equipe', description: 'Travaux', capacity: 2 })).rejects.toThrow('autorisation administrative');
+
+    const prospect = await db.getRepository(CompanyProspect).save({
+      name: 'Entreprise test', sourceUrl: `https://example.test/${randomUUID()}`, activity: 'Menuiserie',
+      trades: ['menuiserie'], status: 'verified', createdById: owner.id,
+    });
+    const agreement = await db.getRepository(CompanyAgreement).save({
+      prospectId: prospect.id, agreementReference: 'Test', termsVersion: 'v1', signedOn: '2020-01-01',
+      commissionBasisPoints: 1200, verifiedById: owner.id,
+    });
+    const accountService = new CompanyAccountsService(db.getRepository(CompanyAccountLink), db.getRepository(CompanyProspect), db);
+    const disclosureService = new OpportunityDisclosuresService(db.getRepository(OpportunityDisclosure), db.getRepository(CompanyAgreement), db);
+    await expect(disclosureService.create(agreement.id, notice.id, company.id, owner.id)).rejects.toThrow('rattaché à cet accord');
+    const companyLink = await accountService.link(prospect.id, company.id, owner.id, { confirmed: true, evidenceReference: 'Dossier vérifié' });
+    const companyGrant = await disclosureService.create(agreement.id, notice.id, company.id, owner.id);
+    expect(await controller.detail(companyAuth, notice.id)).toMatchObject({ title: notice.title });
+    await accountService.revoke(prospect.id, companyLink.id, owner.id, 'Fin du mandat');
+    await expect(controller.detail(companyAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    await expect(controller.groups(companyAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    await accountService.link(prospect.id, company.id, owner.id, { confirmed: true, evidenceReference: 'Nouveau mandat' });
+    await expect(controller.detail(companyAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    expect((await db.getRepository(OpportunityDisclosure).findOneByOrFail({ id: companyGrant.id })).revokedAt).not.toBeNull();
+    await disclosureService.create(agreement.id, notice.id, company.id, owner.id);
+    expect(await controller.detail(companyAuth, notice.id)).toMatchObject({ title: notice.title });
+    const grant = await db.getRepository(OpportunityDisclosure).save({
+      agreementId: agreement.id, opportunityId: notice.id, recipientId: owner.id, createdById: owner.id,
+    });
+    await db.getRepository(OpportunityDisclosure).save({
+      agreementId: agreement.id, opportunityId: notice.id, recipientId: client.id, createdById: owner.id,
+    });
+    expect(await controller.detail(clientAuth, notice.id)).toMatchObject({ title: notice.title });
+    await expect(controller.groups(clientAuth, notice.id)).rejects.toThrow('artisans actifs');
+    expect((await service.list(false, 0, owner.id)).items).toMatchObject([{ title: notice.title }]);
+    expect(await controller.detail(ownerAuth, notice.id)).toMatchObject({ title: notice.title });
+    const group = await service.createGroup(notice.id, owner.id, { name: 'Equipe', description: 'Travaux', capacity: 2 });
+    await expect(controller.groups(otherCompanyAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    await expect(controller.createGroup(companyAuth, notice.id, { name: 'Entreprise', description: 'Travaux', capacity: 2 })).rejects.toThrow('artisans actifs');
+    const visitorGrant = await db.getRepository(OpportunityDisclosure).save({
+      agreementId: agreement.id, opportunityId: notice.id, recipientId: visitor.id, createdById: owner.id,
+    });
+    await service.joinGroup(group.id, visitor.id);
+    expect(await controller.groups(companyAuth, notice.id)).toMatchObject([{
+      id: group.id, name: 'Equipe', members: [{ userId: owner.id, status: 'accepted' }],
+    }]);
+    expect((await controller.groups(companyAuth, notice.id))[0].members).toHaveLength(1);
+    await db.getRepository(User).update(company.id, { isActive: false });
+    await expect(controller.groups(companyAuth, notice.id)).rejects.toThrow('comptes autorisés');
+    await db.getRepository(User).update(company.id, { isActive: true });
+    await db.getRepository(OpportunityDisclosure).update(visitorGrant.id, { revokedAt: new Date(), revokedById: owner.id, revocationReason: 'Test' });
+    await expect(service.groups(notice.id, visitor.id)).rejects.toThrow('autorisation administrative');
+    await expect(service.joinGroup(group.id, visitor.id)).rejects.toThrow('autorisation administrative');
+    await expect(service.inviteRecommendation(group.id, visitor.id, owner.id)).rejects.toThrow('autorisation administrative');
+    await db.getRepository(OpportunityDisclosure).update(grant.id, { revokedAt: new Date(), revokedById: owner.id, revocationReason: 'Test' });
+    await expect(controller.detail(ownerAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    await db.getRepository(OpportunityDisclosure).save({ agreementId: agreement.id, opportunityId: notice.id, recipientId: owner.id, createdById: owner.id });
+    await db.getRepository(Opportunity).update(notice.id, { deadline: new Date(Date.now() - 1000) });
+    await expect(controller.detail(ownerAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    await expect(controller.groups(companyAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    await db.getRepository(Opportunity).update(notice.id, { deadline: new Date(Date.now() + 86400000) });
+    await db.getRepository(CompanyAgreement).update(agreement.id, { revokedAt: new Date(), revokedById: owner.id, revocationReason: 'Test' });
+    await expect(controller.detail(ownerAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    await expect(controller.groups(companyAuth, notice.id)).rejects.toThrow('autorisation administrative');
+    expect((await service.list(false, 0, owner.id)).items).toEqual([{ id: notice.id, restricted: true }]);
+  });
+
+  it('hides historical notice notifications and sends only generic alerts while enforced', async () => {
+    const user = await artisan({ phone: '+237699000001' });
+    await subscribe(user, ['menuiserie'], true);
+    const notice = await published();
+    await db.getRepository(Notification).save({
+      recipientId: user.id, type: 'general', title: 'Ancien avis', content: notice.title,
+      link: `/opportunities/${notice.id}`, relatedId: notice.id,
+    });
+    const notifications = new NotificationsService(db.getRepository(Notification), undefined, undefined, undefined, config);
+    expect((await notifications.findByRecipient(user.id, 0, 30, notice.title))[0]).toHaveLength(1);
+    config.set('OPPORTUNITY_DISCLOSURE_ENFORCED', 'true');
+    expect((await notifications.findByRecipient(user.id, 0, 30, notice.title))[0]).toHaveLength(0);
+    expect(await notifications.unreadCount(user.id)).toBe(0);
+    await alerts.dispatch();
+    const [visible] = await notifications.findByRecipient(user.id);
+    expect(visible).toHaveLength(1);
+    expect(visible[0]).toMatchObject({ link: '/opportunities', content: expect.not.stringContaining(notice.title) });
+    expect(await notifications.unreadCount(user.id)).toBe(1);
+    expect(email.send).toHaveBeenCalledWith(expect.objectContaining({ text: expect.not.stringContaining(notice.title) }));
+    expect(whatsapp.sendNotificationDetailed).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), expect.not.stringContaining(notice.title), expect.stringMatching(/\/opportunities$/));
   });
 });

@@ -55,6 +55,26 @@ describe('NotificationsService opportunity alerts', () => {
     expect(searchQuery.andWhere).not.toHaveBeenCalled();
   });
 
+  it('does not disclose opportunity details through external notifications when access is restricted', async () => {
+    repository.save.mockImplementation(async (value) => ({ id: 'notification-1', ...value }));
+    users.findOne.mockResolvedValue({ email: 'a@example.test', name: 'Awa', phone: '+237699000001', role: 'artisan' });
+    const config = { get: vi.fn().mockReturnValue('true') };
+    const service = new NotificationsService(repository as never, users as never, email as never, whatsApp as never, config as never);
+    await service.notify({
+      recipientId: 'artisan-1', type: 'general', title: 'Avis secret', content: 'Référence secrète',
+      link: '/opportunities/notice-id',
+    });
+    expect(email.send).toHaveBeenCalledWith(expect.objectContaining({
+      subject: expect.not.stringContaining('Avis secret'),
+      text: expect.not.stringContaining('Référence secrète'),
+      html: expect.not.stringContaining('notice-id'),
+    }));
+    expect(whatsApp.sendNotification).toHaveBeenCalledWith(
+      expect.anything(), expect.anything(), expect.not.stringContaining('Avis secret'),
+      expect.not.stringContaining('Référence secrète'), expect.stringMatching(/\/opportunities$/), false,
+    );
+  });
+
   it('counts only unread opportunity alerts for the artisan', async () => {
     const service = new NotificationsService(repository as never);
 

@@ -30,3 +30,6 @@ export { Invoice } from './invoice.entity.js';
 export { PartnershipRequest } from './partnership-request.entity.js';
 export { ExternalGroupConnector } from './external-group-connector.entity.js';
 export { ExternalGroupProposal } from './external-group-proposal.entity.js';
+export { ArtisanInvitation } from './artisan-invitation.entity.js';
+export { ArtisanProspect } from './artisan-prospect.entity.js';
+export { AgentExecution } from './agent-execution.entity.js';

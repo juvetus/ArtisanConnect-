@@ -178,8 +178,10 @@ export class OpportunityAlertsService {
         return;
       }
       const title = 'Nouvel appel d’offres pour votre activité';
-      const content = `${notice.title}\nMétiers : ${notice.trades.filter((trade) => preference.trades.includes(trade)).join(', ')}.\nDate limite : ${notice.deadline.toLocaleString('fr-FR', { timeZone: 'Africa/Douala' })} (Cameroun).\nVérifiez les conditions et le dossier officiel avant toute candidature.`;
-      const link = `/opportunities/${notice.id}`;
+      const content = this.opportunities.disclosureEnforced()
+        ? 'Une nouvelle opportunité est disponible. Consultez la plateforme pour connaître les modalités d’accès.'
+        : `${notice.title}\nMétiers : ${notice.trades.filter((trade) => preference.trades.includes(trade)).join(', ')}.\nDate limite : ${notice.deadline.toLocaleString('fr-FR', { timeZone: 'Africa/Douala' })} (Cameroun).\nVérifiez les conditions et le dossier officiel avant toute candidature.`;
+      const link = this.opportunities.disclosureEnforced() ? '/opportunities' : `/opportunities/${notice.id}`;
       if (delivery.channel === 'internal') {
         await this.db.transaction(async (manager) => {
           await manager.save(Notification, { recipientId: user.id, type: 'general', title, content, link, relatedId: notice.id });
