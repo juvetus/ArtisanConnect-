@@ -161,6 +161,41 @@ Les tests d'intégration `prospecting-whatsapp.service.spec.ts` sont opt-in avec
 `prospecting_test` ; ils créent puis suppriment leur propre schéma temporaire.
 Aucun test local n'envoie de message réel.
 
+### Conseiller local de l'administration
+
+Dans « Autonomie des agents », le conseiller répond aux questions proposées avec des
+règles locales, des extraits et des critères cités. Ce n'est pas une IA conversationnelle
+et il n'envoie aucune donnée à OpenAI. Il ne modifie pas les fiches et ne contacte
+personne. Les résultats sont bornés et peuvent être incomplets ; les rapprochements
+par métier, l'intérêt déduit d'un message, l'identité et les autorisations sont à
+vérifier. Les sources non vérifiées et villages ne sont pas des candidatures.
+Les questions inconnues sont refusées au lieu d'inventer une réponse.
+
+La lecture ponctuelle des e-mails nécessite une boîte Gmail ou Google Workspace et le
+libellé exact `ArtisanConnect/Prospection`. La boîte peut être partagée : seuls les
+messages portant ce libellé sont demandés et chaque message est revérifié avant
+affichage. L'API Google impose toutefois une autorisation technique en lecture seule
+sur **toute la boîte**, et la liste des libellés est également consultée. Elle ne
+permet pas de limiter les droits OAuth au libellé : limiter l'accès aux administrateurs
+de confiance et revoir cette portée avant activation. N'inclure dans ce libellé que
+des échanges autorisés. Les extraits ne prouvent pas qu'un e-mail est une réponse ni
+qu'il exprime un accord. Les messages ne sont ni stockés ni envoyés par le conseiller.
+
+Créer côté Google un client OAuth et un jeton de rafraîchissement pour la portée
+`https://www.googleapis.com/auth/gmail.readonly` uniquement. Configurer l'adresse
+exacte de la boîte autorisée dans `PROSPECTING_GMAIL_MAILBOX`, ainsi que les variables
+backend `PROSPECTING_GMAIL_CLIENT_ID`, `PROSPECTING_GMAIL_CLIENT_SECRET` et
+`PROSPECTING_GMAIL_REFRESH_TOKEN`, puis activer `PROSPECTING_GMAIL_ENABLED=true`.
+La lecture est refusée si le jeton correspond à une autre boîte.
+La lecture est désactivée par défaut ; ne jamais ajouter ces secrets au code ou à Git.
+Le jeton est utilisé uniquement pour la lecture demandée par un administrateur.
+Les e-mails transactionnels restent envoyés par Brevo : vérifier que leur adresse de
+réponse arrive bien dans la boîte Gmail et que les échanges concernés sont placés
+dans le libellé. Les autres fournisseurs de messagerie ne sont pas encore connectés.
+Cette intégration n'a pas été vérifiée sur une boîte réelle.
+Les tests PostgreSQL du conseiller `admin-advisor.integration.spec.ts` sont opt-in avec
+`ADMIN_ADVISOR_INTEGRATION=true` et exigent une base locale isolée `advisor_test`.
+
 ## E-mails transactionnels
 
 Tous les e-mails du service partage (confirmation, reinitialisation, notifications et pieces

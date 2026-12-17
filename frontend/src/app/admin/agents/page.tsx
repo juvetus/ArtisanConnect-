@@ -6,6 +6,7 @@ import useSWR from 'swr';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
+import { AdminAdvisor } from './AdminAdvisor';
 
 const agentLabels: Record<string, { fr: string; en: string }> = {
   qualification: { fr: 'Qualification', en: 'Qualification' },
@@ -48,6 +49,7 @@ export default function AdminAgentsPage() {
         </p>
         <p className="mt-1 text-sm text-stone-500">{en ? 'Prospecting analyses are initiated by an administrator on source records and company prospects. They never send messages or modify records, regardless of the automation mode.' : 'Les analyses de prospection sont déclenchées par un administrateur sur les fiches sources et prospects entreprises. Elles n’envoient aucun message et ne modifient aucune fiche, quel que soit le mode d’automatisation.'}</p>
       </header>
+      <AdminAdvisor en={en} />
       {error && <p role="alert" className="rounded-md bg-red-50 p-4 text-red-700">{error.message}</p>}
       {isLoading && <p>{en ? 'Loading metrics…' : 'Chargement des métriques…'}</p>}
       {!isLoading && !data?.agents.length && <p className="rounded-lg border border-stone-200 bg-stone-50 p-5 text-stone-600">{en ? 'No agent runs have been recorded in the last 30 days.' : 'Aucune exécution d’agent enregistrée sur les 30 derniers jours.'}</p>}

@@ -218,6 +218,11 @@ export const api = {
   associateProspectingWhatsApp: (id: string, leadId: string) => post<{ associated: boolean }>(`/admin/prospecting-whatsapp/${id}/associate`, { leadId }),
   closeProspectingWhatsApp: (id: string) => post<{ closed: boolean }>(`/admin/prospecting-whatsapp/${id}/close`),
   replyProspectingWhatsApp: (id: string, text: string) => post<{ status: 'submitted' }>(`/admin/prospecting-whatsapp/${id}/reply`, { text, approved: true }),
+  askAdminAdvisor: (question: string) => post<{
+    topic: 'priorities' | 'matches' | 'followups' | 'whatsapp' | 'email';
+    items: { id: string; title: string; evidence: string[]; action: string; href: string }[];
+    limitations: string[];
+  }>('/agents/admin-advisor', { question }),
   decideArtisanProspect: (id: string, decision: 'invite' | 'reject') =>
     post<{ delivery?: { email: boolean; whatsapp: boolean | null; whatsappErrorCode?: string } }>(`/artisan-prospects/admin/${id}/decision`, { decision }),
   getAgentMetrics: () => request<{
