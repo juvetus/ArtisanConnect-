@@ -95,7 +95,7 @@ export class CustomerRequestsService {
     private readonly momo: MomoService,
   ) {}
 
-  async create(clientId: string, data: { category: string; city: string; district?: string; neighborhood?: string; description: string; budgetMin?: number; budgetMax?: number; requestedDate?: string; contactPreference?: ContactPreference; contactPhone?: string; requestType?: CustomerRequestType; organizationName?: string; requestedQuantity?: number }) {
+  async create(clientId: string, data: { category: string; city: string; district?: string; neighborhood?: string; description: string; budgetMin?: number; budgetMax?: number; requestedDate?: string; contactPreference?: ContactPreference; contactPhone?: string; requestType?: CustomerRequestType; organizationName?: string; requestedQuantity?: number }, options?: { deferDistribution?: boolean }) {
     if (isDemoMode()) {
       throw new ForbiddenException('La publication de demandes est désactivée en mode démonstration');
     }
@@ -141,7 +141,7 @@ export class CustomerRequestsService {
       responses: [],
     }));
 
-    const targets = requestType === 'business' ? [] : await this.selectArtisansForRequest(request);
+    const targets = requestType === 'business' || options?.deferDistribution ? [] : await this.selectArtisansForRequest(request);
     request.contactedArtisanIds = targets.map((target) => target.id);
     await this.requests.save(request);
 
@@ -154,7 +154,7 @@ export class CustomerRequestsService {
         link: '/admin/customer-requests',
         relatedId: request.id,
       }).catch(() => undefined);
-    } else if (!targets.length) {
+    } else if (!targets.length && !options?.deferDistribution) {
       await this.notifications.notifyAdmins({
         title: 'Demande client sans artisan correspondant',
         content: `${summary}\nAucun artisan actif ne correspond au métier demandé. Un suivi manuel est nécessaire.`,

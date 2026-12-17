@@ -216,7 +216,7 @@ export class QualificationAgentService {
       requestType: input.requestType,
       organizationName: input.organizationName,
       requestedQuantity: input.requestedQuantity,
-    });
+    }, { deferDistribution: true });
     const distribution = await this.customerRequests.autoDistributeForQualification(request.id, mode === 'auto');
     await this.executions.record({
       agent: 'qualification',

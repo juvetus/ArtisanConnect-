@@ -79,7 +79,7 @@ describe('ArtisanConnect agents', () => {
       city: 'Yaoundé',
       district: 'Yaoundé VII',
       neighborhood: 'Mendong',
-    }));
+    }), { deferDistribution: true });
     expect(customerRequests.autoDistributeForQualification).toHaveBeenCalledWith('request-1', false);
     expect(executions.record).toHaveBeenCalledTimes(2);
   });

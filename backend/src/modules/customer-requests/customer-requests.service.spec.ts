@@ -157,6 +157,35 @@ describe('CustomerRequestsService', () => {
     expect(notifications.notify).toHaveBeenCalledOnce();
   });
 
+  it('defers notifications until the qualification agent explicitly enables distribution', async () => {
+    const request = {
+      id: 'request-deferred', clientId: 'client-1', requestType: 'personal', status: 'new',
+      category: 'menuiserie', city: 'Douala', neighborhood: null,
+      description: 'Je souhaite une table en bois fabriquée sur mesure.',
+      budgetMin: null, budgetMax: null, requestedDate: null, contactedArtisanIds: [],
+    };
+    requests.create.mockReturnValue(request);
+    requests.save.mockImplementation(async (value) => value);
+    requests.findOne.mockResolvedValue(request);
+    users.find.mockResolvedValue([{ id: 'artisan-1', role: 'artisan', isActive: true, location: 'Douala' }]);
+    shops.find.mockResolvedValue([]);
+    listings.find.mockResolvedValue([{ sellerId: 'artisan-1', category: 'menuiserie', status: 'active', type: 'service', price: 100000 }]);
+    services.find.mockResolvedValue([]);
+
+    await service.create('client-1', {
+      category: request.category, city: request.city, description: request.description,
+    }, { deferDistribution: true });
+    await expect(service.autoDistributeForQualification(request.id, false))
+      .resolves.toMatchObject({ status: 'review_required' });
+    expect(request.contactedArtisanIds).toEqual([]);
+    expect(notifications.notify).not.toHaveBeenCalled();
+    expect(notifications.notifyAdmins).not.toHaveBeenCalled();
+
+    await expect(service.autoDistributeForQualification(request.id, true))
+      .resolves.toMatchObject({ status: 'completed' });
+    expect(notifications.notify).toHaveBeenCalledOnce();
+  });
+
   it('keeps low-confidence artisan matches for admin review', async () => {
     const request = {
       id: 'request-weak-match',
