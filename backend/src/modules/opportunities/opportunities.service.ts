@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, MoreThan, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, LessThanOrEqual, MoreThan, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { ArtisanFormalization } from '../../entities/artisan-formalization.entity.js';
 import { User } from '../../entities/user.entity.js';
@@ -82,9 +82,17 @@ export class OpportunitiesService {
     return user;
   }
 
-  async list(admin = false, skip = 0, userId?: string) {
+  async list(admin = false, skip = 0, userId?: string, scope?: 'actionable' | 'other') {
+    const now = new Date();
+    const where = !admin ? { status: 'published' as const, deadline: MoreThan(now) }
+      : scope === 'actionable' ? { status: 'draft' as const, deadline: MoreThan(now) }
+        : scope === 'other' ? [
+          { status: 'published' as const }, { status: 'archived' as const },
+          { status: 'draft' as const, deadline: IsNull() },
+          { status: 'draft' as const, deadline: LessThanOrEqual(now) },
+        ] : undefined;
     const [items, total] = await this.opportunities.findAndCount({
-      ...(admin ? {} : { where: { status: 'published' as const, deadline: MoreThan(new Date()) } }),
+      where,
       order: { createdAt: 'DESC' }, skip, take: 30,
     });
     if (admin || !this.disclosureEnforced()) return { items, total, skip, take: 30 };
@@ -141,7 +149,8 @@ export class OpportunitiesService {
           const notices = await collectSource(source);
           run.fetched = notices.length;
           for (const notice of notices) {
-            if (notice.deadline && notice.deadline.getTime() <= Date.now()) {
+            if (!notice.deadline || !Number.isFinite(notice.deadline.getTime())) continue;
+            if (notice.deadline.getTime() <= Date.now()) {
               run.expiredCount++;
               continue;
             }
@@ -240,7 +249,7 @@ export class OpportunitiesService {
       const locks: { locked: boolean }[] = await runner.query('SELECT pg_try_advisory_lock(176130003) AS locked');
       locked = locks[0].locked;
       if (!locked) return;
-      const pending = await this.opportunities.find({ where: { status: 'draft', analysisStatus: 'pending' }, order: { createdAt: 'ASC' }, take: 5 });
+      const pending = await this.opportunities.find({ where: { status: 'draft', analysisStatus: 'pending', deadline: MoreThan(new Date()) }, order: { createdAt: 'ASC' }, take: 5 });
       for (const notice of pending) {
         try { await this.analyze(notice.id); }
         catch (error) { this.logger.warn(`Analyse automatique : ${error instanceof Error ? error.message : 'erreur inconnue'}`); }
@@ -254,6 +263,7 @@ export class OpportunitiesService {
   async analyze(id: string) {
     const notice = await this.get(id, true);
     if (notice.status !== 'draft') throw new BadRequestException('Seuls les brouillons peuvent être analysés');
+    if (!notice.deadline) throw new BadRequestException('Une échéance est nécessaire pour analyser cet avis');
     try {
       const key = this.config.get<string>('AI_API_KEY');
       if (!key) throw new BadRequestException('AI_API_KEY est nécessaire pour analyser les avis');

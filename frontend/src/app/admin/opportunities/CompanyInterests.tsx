@@ -44,7 +44,9 @@ export function CompanyInterests() {
   }
 
   return <section id="demandes-entreprises" className="space-y-4 rounded-lg border border-stone-200 bg-white p-5">
-    <h2 className="text-xl font-semibold">{en ? 'Voluntary company requests' : 'Demandes volontaires d’entreprises'}</h2>
+    <details>
+      <summary className="cursor-pointer text-xl font-semibold"><h2 className="inline">{en ? 'Voluntary company requests' : 'Demandes volontaires d’entreprises'}</h2></summary>
+      <div className="mt-4 space-y-4">
     <p className="text-sm text-stone-600">{en ? 'Details and contact permissions are self-declared, not verified. Check each company and consent before approving a message. Matches do not prove eligibility.' : 'Les informations et accords sont déclarés par le demandeur, non vérifiés. Contrôlez l’entreprise et son accord avant chaque envoi. Un rapprochement ne prouve pas l’éligibilité.'}</p>
     <div className="space-y-2 rounded-md bg-stone-50 p-4 text-sm text-stone-700">
       <p>{en ? 'To receive requests, approve an authorized group, prepare the company invitation and send it or mark it sent after sending. Companies then submit their details and choose their contact channels.' : 'Pour recevoir des demandes, approuvez un groupe autorisé, préparez l’appel aux entreprises et envoyez-le ou marquez-le envoyé après son envoi. Les entreprises renseignent ensuite leurs informations et choisissent leurs canaux de contact.'} <a href="/admin/group-connectors" className="text-amber-800 underline">{en ? 'Open group connectors' : 'Ouvrir les connecteurs de groupes'}</a></p>
@@ -59,8 +61,6 @@ export function CompanyInterests() {
       <p>/contact?topic=partnership</p>
       <p>{en ? 'WhatsApp also uses the approved template; verify its text before enabling this channel. No tender details are disclosed.' : 'WhatsApp utilise aussi le modèle approuvé : vérifiez son texte avant activation. Aucun détail de l’avis n’est dévoilé.'}</p>
     </div>
-    {(error || failure) && <p role="alert" className="text-red-700">{failure || error?.message}</p>}
-    {message && <p role="status" className="text-green-700">{message}</p>}
     {data?.length === 0 && <p>{en ? 'No company requests.' : 'Aucune demande entreprise.'}</p>}
     {data?.map((item) => <article key={item.id} className="space-y-2 border-t pt-4 text-sm">
       <h3 className="font-semibold">{item.name}{item.withdrawnAt ? (en ? ' — permission withdrawn' : ' — accord retiré') : ''}</h3>
@@ -81,5 +81,10 @@ export function CompanyInterests() {
         </div>}
       </div>)}
     </article>)}
+      </div>
+    </details>
+    {(error || failure) && <p role="alert" className="text-red-700">{failure || error?.message}</p>}
+    {retentionError && <p role="alert" className="text-red-700">{en ? 'Unable to load the withdrawal review count.' : 'Impossible de charger le nombre de retraits à réexaminer.'}</p>}
+    {message && <p role="status" className="text-green-700">{message}</p>}
   </section>;
 }

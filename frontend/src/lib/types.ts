@@ -3,6 +3,23 @@ export type ListingType = 'product' | 'service';
 export type ShopType = 'artisan' | 'reseller' | 'individual';
 export type ShopStatus = 'pending' | 'active' | 'rejected' | 'suspended';
 
+export interface TrainingVideo {
+  id: string;
+  title: string;
+  description: string;
+  youtubeId: string;
+  published: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TrainingVideoInput {
+  title: string;
+  description: string;
+  youtubeUrl: string;
+  published: boolean;
+}
+
 export interface AdminSubscription {
   id: string;
   status: 'pending' | 'active' | 'failed' | 'cancelled';

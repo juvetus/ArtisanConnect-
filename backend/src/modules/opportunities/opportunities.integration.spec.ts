@@ -110,10 +110,13 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
   });
 
   it('persists collection jobs, prevents duplicate queues and deduplicates imported notices', async () => {
-    const collect = vi.spyOn(sources, 'collectSource').mockImplementation(async (source) => [{
-      source, externalId: 'ref', sourceUrl: `https://${{ armp: 'armp.cm', ungm: 'www.ungm.org', sangobids: 'sangobids.com' }[source]}/notice`,
-      title: 'Mobilier test', organization: 'Commune', location: 'Centre', reference: source.toUpperCase(), deadline: null,
-    }]);
+    const collect = vi.spyOn(sources, 'collectSource').mockImplementation(async (source) => {
+      const notice = {
+        source, externalId: 'ref', sourceUrl: `https://${{ armp: 'armp.cm', ungm: 'www.ungm.org', sangobids: 'sangobids.com' }[source]}/notice`,
+        title: 'Mobilier test', organization: 'Commune', location: 'Centre', reference: source.toUpperCase(), deadline: new Date(Date.now() + 86400000),
+      };
+      return [notice, { ...notice, externalId: 'no-deadline', deadline: null }, { ...notice, externalId: 'expired', deadline: new Date(0) }];
+    });
     const job = await service.queueCollection();
     expect(job.status).toBe('queued');
     await expect(service.queueCollection()).rejects.toThrow('déjà en attente');
@@ -121,6 +124,8 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
     expect(await db.getRepository(OpportunityWatchRun).findOneByOrFail({ id: job.id })).toMatchObject({ status: 'completed', imported: 3 });
     await service.collect();
     expect(await db.getRepository(Opportunity).count()).toBe(3);
+    const runs = await db.getRepository(OpportunityWatchRun).find({ where: { source: 'sangobids' }, order: { createdAt: 'DESC' }, take: 1 });
+    expect(runs[0]).toMatchObject({ fetched: 3, imported: 0, duplicateCount: 1, expiredCount: 1 });
     expect(collect).toHaveBeenCalledTimes(6);
     collect.mockRejectedValue(new Error('Source indisponible'));
     const failed = await service.collect();
@@ -172,13 +177,29 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
   });
 
   it('validates AI vocabulary and stores failures instead of inventing an analysis', async () => {
-    const notice = await service.createManual({ title: 'Test', organization: 'Test', location: 'Centre', sourceUrl: 'https://example.test/notice' });
+    const notice = await service.createManual({ title: 'Test', organization: 'Test', location: 'Centre', sourceUrl: 'https://example.test/notice', deadline: new Date(Date.now() + 86400000).toISOString() });
     const mock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ summary: 'Résumé', trades: ['unknown'] }) } }] }), { headers: { 'Content-Type': 'application/json' } }));
     vi.stubGlobal('fetch', mock);
     await expect(service.analyze(notice.id)).rejects.toThrow('Métiers invalides');
     expect(await db.getRepository(Opportunity).findOneByOrFail({ id: notice.id })).toMatchObject({ analysisStatus: 'failed' });
     mock.mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ summary: 'Mobilier à fabriquer.', trades: ['menuiserie'] }) } }] }), { headers: { 'Content-Type': 'application/json' } }));
     expect(await service.analyze(notice.id)).toMatchObject({ analysisStatus: 'done', trades: ['menuiserie'] });
+  });
+
+  it('keeps missing and expired deadlines out of the review queue and automatic analysis', async () => {
+    const base = { title: 'Test', organization: 'Test', location: 'Centre', sourceUrl: 'https://example.test/notice' };
+    const missing = await service.createManual(base);
+    const expired = await service.createManual(base);
+    await db.getRepository(Opportunity).update(expired.id, { deadline: new Date(0) });
+    const active = await service.createManual({ ...base, deadline: new Date(Date.now() + 86400000).toISOString() });
+    const publishedNotice = await published();
+    expect((await service.list(true, 0, undefined, 'actionable')).items.map((item) => item.id)).toEqual([active.id]);
+    expect((await service.list(true, 0, undefined, 'other')).items.map((item) => item.id)).toEqual(expect.arrayContaining([missing.id, expired.id, publishedNotice.id]));
+    await expect(service.analyze(missing.id)).rejects.toThrow('échéance');
+    const analyze = vi.spyOn(service, 'analyze').mockResolvedValue(active as never);
+    await service.analyzePending();
+    expect(analyze).toHaveBeenCalledTimes(1);
+    expect(analyze).toHaveBeenCalledWith(active.id);
   });
 
   it('matches trades and consent, excludes ineligible/demo users, and deduplicates all channels', async () => {

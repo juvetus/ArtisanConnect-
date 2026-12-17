@@ -1,6 +1,7 @@
 import type { AdminOverview, AdminSubscription, AnalyticsFunnel, ArtisanFormalization, AuthSession, CustomerRequestStatus, InstitutionDashboard, InstitutionImpact, InstitutionComparison, InstitutionalProgram, InstitutionalResource, Listing, ListingOffer, Message, NotificationsResponse, Order, Paginated, PartnershipRequest, Payment, ProgramApplication, ProgramApplicationStatus, ProgramType, PublicArtisan, Report, ReportReason, ReportStatus, ReportTargetType, ResourceType, Review, Role, Service, ServiceReview, Shop, ShopType, Thread, User } from './types';
 import type { CompanyAccountLink, CompanyAgreement, CompanyDeclarationType, CompanyFollowUp, CompanyFollowUpEventType, CompanyOpportunityMatch, CompanyProspect, CompanyProspectDetails, CompanyProspectDuplicate, CompanyProspectRevision, MyCompany, MyFollowedOpportunity, MyOpportunityContract, Opportunity, OpportunityCommission, OpportunityConfig, OpportunityContract, OpportunityContractDuplicate, OpportunityDashboard, OpportunityDisclosure, OpportunityGroup, OpportunityPreferences, OpportunityRecommendation, RestrictedOpportunity } from './opportunities';
 import type { InstitutionArtisan, InstitutionGeography } from './types';
+import type { TrainingVideo, TrainingVideoInput } from './types';
 
 function institutionQuery(filters: InstitutionGeography): string {
   const query = new URLSearchParams();
@@ -80,6 +81,11 @@ const delete_ = <T>(path: string) =>
   request<T>(path, { method: 'DELETE' });
 
 export const api = {
+  trainingVideos: () => request<TrainingVideo[]>('/training-videos'),
+  adminTrainingVideos: () => request<TrainingVideo[]>('/training-videos/admin'),
+  createTrainingVideo: (data: TrainingVideoInput) => post<TrainingVideo>('/training-videos/admin', data),
+  updateTrainingVideo: (id: string, data: TrainingVideoInput) => patch<TrainingVideo>(`/training-videos/admin/${id}`, data),
+  deleteTrainingVideo: (id: string) => delete_<{ deleted: boolean }>(`/training-videos/admin/${id}`),
   companyInterestTrades: () => request<string[]>('/company-interest/trades'),
   submitCompanyInterest: (data: { name: string; activity: string; location: string; trades: string[]; phone: string; email: string; whatsappConsent: boolean; emailConsent: boolean; sourceProposalId: string }) =>
     post<{ id: string; withdrawalToken: string }>('/company-interest', data),
@@ -157,7 +163,7 @@ export const api = {
     if (period) query.set('period', period);
     return request<OpportunityDashboard>(`/opportunities/admin/dashboard${query.size ? `?${query}` : ''}`);
   },
-  opportunityAdminNotices: (skip = 0) => request<{ items: Opportunity[]; total: number; take: number }>(`/opportunities/admin/notices?skip=${skip}`),
+  opportunityAdminNotices: (skip = 0, scope?: 'actionable' | 'other') => request<{ items: Opportunity[]; total: number; take: number }>(`/opportunities/admin/notices?skip=${skip}${scope ? `&scope=${scope}` : ''}`),
   collectOpportunities: () => post<{ id: string; status: string }>('/opportunities/admin/collect'),
   dispatchOpportunityAlerts: () => post<{ processed: number }>('/opportunities/admin/dispatch'),
   createManualOpportunity: (data: { title: string; organization: string; location: string; reference: string; sourceUrl: string; deadline: string | null }) => post<Opportunity>('/opportunities/admin/notices', data),

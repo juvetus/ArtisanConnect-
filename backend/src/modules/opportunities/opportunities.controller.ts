@@ -59,8 +59,10 @@ export class OpportunitiesController {
   }
 
   @Get('admin/notices')
-  adminList(@CurrentUser() user: AuthUser, @Query('skip') skip?: string) {
-    this.admin(user); return this.service.list(true, this.offset(skip));
+  adminList(@CurrentUser() user: AuthUser, @Query('skip') skip?: string, @Query('scope') scope?: string) {
+    this.admin(user);
+    if (scope !== undefined && scope !== 'actionable' && scope !== 'other') throw new BadRequestException('Filtre des avis invalide');
+    return this.service.list(true, this.offset(skip), undefined, scope);
   }
 
   @Post('admin/collect')

@@ -121,6 +121,9 @@ export function Header() {
               {t('nav_how_it_works')}
             </Link>
           ) : null}
+          <Link href="/formation" className={navLinkClass('/formation')}>
+            {language === 'en' ? 'Video tutorials' : 'Tutoriels vidéo'}
+          </Link>
           {user?.role !== 'artisan' && user?.role !== 'admin' ? (
             <Link href="/blog" className={navLinkClass('/blog')}>
               Blog
@@ -145,6 +148,11 @@ export function Header() {
                   className={navLinkClass('/admin')}
                 >
                   {t('nav_admin')}
+                </Link>
+              )}
+              {user.role === 'admin' && (
+                <Link href="/admin/formation" className={navLinkClass('/admin/formation')}>
+                  {language === 'en' ? 'Manage tutorials' : 'Gérer les tutoriels'}
                 </Link>
               )}
               {user.role === 'admin' && (

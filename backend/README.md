@@ -57,6 +57,26 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Tutoriels vidéo
+
+Publier d'abord la vidéo sur YouTube, puis ajouter son lien dans `/admin/formation`
+avec un compte administrateur. Les vidéos restent en brouillon tant que la case de
+publication n'est pas cochée. La page `/formation` est publique ; modifier ou retirer
+une entrée ici ne modifie pas la vidéo YouTube. Celle-ci doit autoriser son intégration
+pour être lue dans la plateforme. Le lecteur YouTube est chargé seulement au clic.
+
+La migration `TrainingVideos1764400000000` crée la table correspondante. Lorsque
+`DB_SYNCHRONIZE=false`, les migrations enregistrées s'exécutent au démarrage du backend.
+Aucune vidéo n'est ajoutée automatiquement.
+
+## Veille des opportunités
+
+La collecte ignore les nouveaux avis sans échéance exploitable et les avis expirés.
+SangoBids ne fournit actuellement pas d'échéance au connecteur : ses avis ne sont donc
+pas importés. Les anciens brouillons sans échéance sont conservés dans « Autres avis »,
+hors de la file et de l'analyse automatique ; ils restent consultables et archivables.
+Une échéance future trouvée par un connecteur reste à vérifier sur la source avant publication.
+
 ## E-mails transactionnels
 
 Tous les e-mails du service partage (confirmation, reinitialisation, notifications et pieces
