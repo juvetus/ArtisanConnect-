@@ -133,13 +133,17 @@ export default function AdminOpportunitiesPage() {
             <div className="rounded-md bg-stone-50 p-3"><p className="text-xs text-stone-500">{en ? 'Expired notices' : 'Avis expirés'}</p><p className="mt-1 font-semibold">{dashboard.runs.reduce((sum, run) => sum + (run.expiredCount ?? 0), 0)}</p></div>
             <div className="rounded-md bg-stone-50 p-3"><p className="text-xs text-stone-500">{en ? 'Failed runs' : 'Collectes en échec'}</p><p className="mt-1 font-semibold">{dashboard.runs.filter((run) => run.status === 'failed').length}</p></div>
           </div>
-          {sourceGroups.map(([group, fr, english]) => <details key={group} className="rounded-md border border-stone-200 p-3">
-            <summary className="cursor-pointer font-semibold">{en ? english : fr} ({dashboard.sources.filter((source) => source.group === group).length})</summary>
-            <ul className="mt-3 space-y-3 text-sm">{dashboard.sources.filter((source) => source.group === group).map((source) => <li key={source.key}>
-              <div>{source.url ? <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-amber-800 underline">{source.name}</a> : <strong>{source.name}</strong>} <span className={`ml-2 inline-block rounded px-2 py-1 text-xs ${source.automatic ? 'bg-green-50 text-green-800' : 'bg-stone-100 text-stone-700'}`}>{sourceStatuses[source.status][en ? 1 : 0]}</span></div>
-              <p className="mt-1 text-stone-600">{en ? source.noteEn : source.note}</p>
-            </li>)}</ul>
-          </details>)}
+          {sourceGroups.map(([group, fr, english]) => {
+            const sources = dashboard.sources.filter((source) => source.group === group && source.status !== 'blocked' && source.status !== 'covered');
+            if (!sources.length) return null;
+            return <details key={group} className="rounded-md border border-stone-200 p-3">
+              <summary className="cursor-pointer font-semibold">{en ? english : fr} ({sources.length})</summary>
+              <ul className="mt-3 space-y-3 text-sm">{sources.map((source) => <li key={source.key}>
+                <div>{source.url ? <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-amber-800 underline">{source.name}</a> : <strong>{source.name}</strong>} <span className={`ml-2 inline-block rounded px-2 py-1 text-xs ${source.automatic ? 'bg-green-50 text-green-800' : 'bg-stone-100 text-stone-700'}`}>{sourceStatuses[source.status][en ? 1 : 0]}</span></div>
+                <p className="mt-1 text-stone-600">{en ? source.noteEn : source.note}</p>
+              </li>)}</ul>
+            </details>;
+          })}
           <p className="text-sm">{dashboard.drafts} {en ? 'drafts' : 'brouillons'} · {dashboard.published} {en ? 'published' : 'publiés'}</p>
           {writable && <div className="flex flex-wrap gap-3"><button disabled={busy} onClick={() => void action(async () => { await api.collectOpportunities(); setNotice(en ? 'Collection queued. It starts within a minute; follow progress in the logs below.' : 'Collecte mise en attente. Elle démarre sous une minute ; suivez sa progression dans les journaux ci-dessous.'); })} className="rounded-md bg-amber-700 px-4 py-2 text-sm text-white disabled:opacity-50">{busy ? (en ? 'Working…' : 'Traitement…') : (en ? 'Collect now' : 'Collecter maintenant')}</button><button disabled={busy} onClick={() => void action(async () => { const result = await api.dispatchOpportunityAlerts(); setNotice(`${result.processed} ${en ? 'alerts processed. Check channel delivery statuses below.' : 'alertes traitées. Vérifiez les états de livraison ci-dessous.'}`); })} className="rounded-md border border-stone-300 px-4 py-2 text-sm disabled:opacity-50">{en ? 'Process pending alerts' : 'Traiter les alertes en attente'}</button></div>}
           </div>
