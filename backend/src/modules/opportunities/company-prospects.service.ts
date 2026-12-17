@@ -1,11 +1,12 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, MoreThan, Repository } from 'typeorm';
+import { DataSource, IsNull, MoreThan, Not, Repository } from 'typeorm';
 import { CompanyProspect } from '../../entities/company-prospect.entity.js';
 import { CompanyProspectRevision, type CompanyProspectDetails } from '../../entities/company-prospect-revision.entity.js';
 import { Opportunity } from '../../entities/opportunity.entity.js';
 import { requiredText, validSourceUrl, validateTrades } from './opportunity-policy.js';
 import { isUUID } from 'class-validator';
+import { CCIMA_SOURCE } from './ccima-import.service.js';
 
 type DuplicateReason = 'name' | 'current_source' | 'previous_source';
 
@@ -59,7 +60,7 @@ export class CompanyProspectsService {
   ) {}
 
   list() {
-    return this.prospects.find({ order: { createdAt: 'DESC' } });
+    return this.prospects.find({ order: { createdAt: 'DESC', id: 'ASC' } });
   }
 
   async findDuplicates(input: Record<string, unknown>) {
@@ -72,12 +73,13 @@ export class CompanyProspectsService {
     if (excludeId !== undefined && (typeof excludeId !== 'string' || !isUUID(excludeId))) throw new BadRequestException('Identifiant de prospect invalide');
     const excludedProspectId = typeof excludeId === 'string' ? excludeId.toLowerCase() : undefined;
 
+    const sharedSource = sourceUrl === CCIMA_SOURCE;
     const [prospects, historicalSources] = await Promise.all([
       this.prospects.find({
         select: { id: true, name: true, sourceUrl: true, location: true, status: true },
         order: { createdAt: 'DESC', id: 'ASC' },
       }),
-      sourceUrl ? this.db.getRepository(CompanyProspectRevision).createQueryBuilder('revision')
+      sourceUrl && !sharedSource ? this.db.getRepository(CompanyProspectRevision).createQueryBuilder('revision')
         .select('DISTINCT revision.prospectId', 'prospectId')
         .where(`revision."previousValues" ->> 'sourceUrl' = :sourceUrl OR revision."updatedValues" ->> 'sourceUrl' = :sourceUrl`, { sourceUrl })
         .getRawMany<{ prospectId: string }>() : Promise.resolve([]),
@@ -88,7 +90,7 @@ export class CompanyProspectsService {
       if (prospect.id === excludedProspectId) return [];
       const reasons: DuplicateReason[] = [];
       if (normalizedName && normalizedCompanyName(prospect.name) === normalizedName) reasons.push('name');
-      if (sourceUrl && prospect.sourceUrl === sourceUrl) reasons.push('current_source');
+      if (sourceUrl && !sharedSource && prospect.sourceUrl === sourceUrl) reasons.push('current_source');
       if (sourceUrl && historicalIds.has(prospect.id) && prospect.sourceUrl !== sourceUrl) reasons.push('previous_source');
       return reasons.length ? [{ ...prospect, reasons }] : [];
     });
@@ -151,6 +153,10 @@ export class CompanyProspectsService {
   async review(id: string, userId: string, status: unknown, expectedRevision: unknown) {
     if (status !== 'verified' && status !== 'rejected') throw new BadRequestException('Décision invalide');
     const revision = validRevision(expectedRevision);
+    if (status === 'verified') {
+      const prospect = await this.prospects.findOneBy({ id });
+      if (prospect?.ccimaRecordId != null && !prospect.trades.length) throw new BadRequestException('Choisissez au moins un métier avant de vérifier ce prospect');
+    }
     const result = await this.prospects.update({ id, status: 'pending', revision }, { status, reviewedById: userId, reviewedAt: new Date() });
     if (!result.affected) {
       const prospect = await this.prospects.findOneBy({ id });
@@ -159,6 +165,15 @@ export class CompanyProspectsService {
       throw new ConflictException('Ce prospect a déjà été examiné');
     }
     return this.prospects.findOneByOrFail({ id });
+  }
+
+  async clearImportedContacts(id: string, userId: string) {
+    const result = await this.prospects.update({ id, ccimaRecordId: Not(IsNull()) }, {
+      contactName: null, contactPhone: null, contactEmail: null, contactReviewAt: null,
+      contactClearedAt: new Date(), contactClearedById: userId,
+    });
+    if (!result.affected) throw new NotFoundException('Prospect CCIMA introuvable');
+    return { cleared: true };
   }
 
   async matches(id: string) {

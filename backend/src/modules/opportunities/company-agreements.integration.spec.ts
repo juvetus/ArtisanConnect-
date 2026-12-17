@@ -10,6 +10,7 @@ import { DisclosureCompanyLink1763100000000 } from '../../database/migrations/17
 import { CompanyOpportunityFollowUps1763200000000 } from '../../database/migrations/1763200000000-company-opportunity-follow-ups.js';
 import { CompanyProspectRevisions1763300000000 } from '../../database/migrations/1763300000000-company-prospect-revisions.js';
 import { CompanyProspectSourceDate1763400000000 } from '../../database/migrations/1763400000000-company-prospect-source-date.js';
+import { CcimaCompanyImport1764500000000 } from '../../database/migrations/1764500000000-ccima-company-import.js';
 import { CompanyFollowUpDeclarations1763500000000 } from '../../database/migrations/1763500000000-company-follow-up-declarations.js';
 import { CompanyConnectionDeclarations1763600000000 } from '../../database/migrations/1763600000000-company-connection-declarations.js';
 import { OpportunityContracts1763700000000 } from '../../database/migrations/1763700000000-opportunity-contracts.js';
@@ -83,6 +84,7 @@ describe.skipIf(!enabled)('company agreements on isolated local PostgreSQL schem
         await new CompanyOpportunityFollowUps1763200000000().up(runner);
         await new CompanyProspectRevisions1763300000000().up(runner);
         await new CompanyProspectSourceDate1763400000000().up(runner);
+        await new CcimaCompanyImport1764500000000().up(runner);
         const legacyNoticeId = randomUUID(), legacyFollowUpId = randomUUID();
         await runner.query(`INSERT INTO "opportunities" ("id", "title", "status", "deadline") VALUES ($1, 'Ancien avis', 'published', now() + interval '1 day')`, [legacyNoticeId]);
         await runner.query(`INSERT INTO "company_opportunity_follow_ups" ("id", "prospectId", "opportunityId", "createdById") VALUES ($1, $2, $3, $4)`, [legacyFollowUpId, legacyProspectId, legacyNoticeId, adminId]);

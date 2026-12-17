@@ -5,6 +5,7 @@ import request from 'supertest';
 import { AdminGuard } from '../auth/admin.guard.js';
 import { CompanyProspectsController } from './company-prospects.controller.js';
 import { CompanyProspectsService, matchCompanyOpportunity } from './company-prospects.service.js';
+import { CcimaImportService } from './ccima-import.service.js';
 
 describe('company prospects', () => {
   it('only lets administrators access the prospect workflow', () => {
@@ -16,10 +17,11 @@ describe('company prospects', () => {
   });
 
   it('protects the prospect HTTP routes with the administrator guard', async () => {
-    const service = { list: vi.fn().mockResolvedValue([]), revisions: vi.fn().mockResolvedValue([]), update: vi.fn().mockResolvedValue({ id: 'prospect' }), findDuplicates: vi.fn().mockResolvedValue({ items: [], truncated: false }) };
+    const service = { list: vi.fn().mockResolvedValue([]), revisions: vi.fn().mockResolvedValue([]), update: vi.fn().mockResolvedValue({ id: 'prospect' }), findDuplicates: vi.fn().mockResolvedValue({ items: [], truncated: false }), clearImportedContacts: vi.fn().mockResolvedValue({ cleared: true }) };
+    const importer = { import: vi.fn().mockResolvedValue({ found: 0, imported: 0, existing: 0, conflicts: 0 }) };
     const module = await Test.createTestingModule({
       controllers: [CompanyProspectsController],
-      providers: [{ provide: CompanyProspectsService, useValue: service }],
+      providers: [{ provide: CompanyProspectsService, useValue: service }, { provide: CcimaImportService, useValue: importer }],
     }).compile();
     const app = module.createNestApplication();
     app.use((req: { user?: { role: string }; headers: { 'x-test-role'?: string } }, _res: unknown, next: () => void) => {
@@ -32,6 +34,13 @@ describe('company prospects', () => {
       await request(app.getHttpServer()).get('/opportunities/admin/company-prospects').set('x-test-role', 'admin').expect(200, []);
       const id = '11111111-1111-4111-8111-111111111111';
       const path = `/opportunities/admin/company-prospects/${id}`;
+      const importPath = '/opportunities/admin/company-prospects/ccima/import';
+      await request(app.getHttpServer()).post(importPath).send({ approved: true }).expect(403);
+      await request(app.getHttpServer()).post(`${path}/contacts/clear`).expect(403);
+      await request(app.getHttpServer()).post(importPath).set('x-test-role', 'admin').send({ approved: false }).expect(400);
+      await request(app.getHttpServer()).post(importPath).set('x-test-role', 'admin').send({ approved: true }).expect(201);
+      await request(app.getHttpServer()).post(`${path}/contacts/clear`).set('x-test-role', 'admin').expect(201);
+      expect(importer.import).toHaveBeenCalledOnce();
       await request(app.getHttpServer()).get(`${path}/revisions`).expect(403);
       await request(app.getHttpServer()).patch(path).send({}).expect(403);
       await request(app.getHttpServer()).post(`${path}/review`).send({ status: 'verified', revision: 0 }).expect(403);
@@ -100,5 +109,12 @@ describe('company prospects', () => {
     const service = new CompanyProspectsService(prospects as never, {} as never, {} as never);
     await expect(service.review('id', 'admin', 'verified', 0)).rejects.toBeInstanceOf(ConflictException);
     await expect(service.review('id', 'admin', 'verified', undefined)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('requires qualification before validating an imported prospect', async () => {
+    const prospects = { findOneBy: vi.fn().mockResolvedValue({ ccimaRecordId: 1, trades: [], status: 'pending' }), update: vi.fn() };
+    const service = new CompanyProspectsService(prospects as never, {} as never, {} as never);
+    await expect(service.review('id', 'admin', 'verified', 0)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prospects.update).not.toHaveBeenCalled();
   });
 });

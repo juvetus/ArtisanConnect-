@@ -35,6 +35,12 @@ export interface CompanyProspect {
   status: 'pending' | 'verified' | 'rejected';
   revision: number;
   createdAt: string;
+  ccimaRecordId: number | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  contactEmail: string | null;
+  contactReviewAt: string | null;
+  contactClearedAt: string | null;
 }
 
 export type CompanyProspectDetails = Pick<CompanyProspect, 'name' | 'sourceUrl' | 'sourceObservedOn' | 'activity' | 'location' | 'trades'>;

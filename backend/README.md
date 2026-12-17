@@ -77,6 +77,25 @@ pas importés. Les anciens brouillons sans échéance sont conservés dans « Au
 hors de la file et de l'analyse automatique ; ils restent consultables et archivables.
 Une échéance future trouvée par un connecteur reste à vérifier sur la source avant publication.
 
+## Import des entreprises CCIMA
+
+Dans « Prospects entreprises », un administrateur peut confirmer l'autorisation
+d'extraction et de réutilisation, puis importer la base CCIMA. Les fiches sont en
+attente, non vérifiées et sans métier ; un métier doit être qualifié avant validation
+et rapprochement. L'import ne crée aucun compte et n'envoie aucun message. Les
+coordonnées ne constituent pas un consentement au démarchage.
+
+Les contacts importés sont signalés pour réexamen manuel après 12 mois, sans
+suppression automatique. L'administrateur peut les effacer ; l'action et son auteur
+sont conservés sans les coordonnées et un réimport ne les rétablit pas. Les numéros
+CCIMA déjà importés ne sont pas écrasés ; un changement de nom est compté comme
+conflit. Une renumérotation peut néanmoins créer des doublons : contrôler les noms
+et la source, ainsi que l'exactitude et l'encodage des informations.
+
+La migration `CcimaCompanyImport1764500000000` est nécessaire avant l'import. Son
+annulation est refusée si plusieurs fiches partagent une source, afin de ne pas perdre
+de données.
+
 ## E-mails transactionnels
 
 Tous les e-mails du service partage (confirmation, reinitialisation, notifications et pieces

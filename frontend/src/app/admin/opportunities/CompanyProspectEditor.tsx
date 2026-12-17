@@ -7,8 +7,8 @@ import { api } from '@/lib/api';
 import type { CompanyProspect, CompanyProspectDetails } from '@/lib/opportunities';
 import { CompanyDuplicateCheck } from './CompanyDuplicateCheck';
 
-export function CompanyProspectEditor({ prospect, trades, en, onUpdated }: {
-  prospect: CompanyProspect; trades: string[]; en: boolean; onUpdated: () => Promise<unknown>;
+export function CompanyProspectEditor({ prospect, trades, en, onUpdated, onSelect }: {
+  prospect: CompanyProspect; trades: string[]; en: boolean; onUpdated: () => Promise<unknown>; onSelect?: (id: string) => void;
 }) {
   const [form, setForm] = useState<(CompanyProspectDetails & { revision: number }) | null>(null);
   const [open, setOpen] = useState(false);
@@ -53,7 +53,7 @@ export function CompanyProspectEditor({ prospect, trades, en, onUpdated }: {
       <label className="block">{en ? 'Activity' : 'Activité'}<textarea required maxLength={2000} className="field mt-1" value={form.activity} onChange={(event) => setForm({ ...form, activity: event.target.value })} /></label>
       <label className="block">{en ? 'Location, if known' : 'Localisation, si connue'}<input maxLength={200} className="field mt-1" value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} /></label>
       <OpportunityTradePicker trades={trades} value={form.trades} onChange={(value) => setForm({ ...form, trades: value })} disabled={busy} />
-      <CompanyDuplicateCheck name={form.name} sourceUrl={form.sourceUrl} excludeId={prospect.id} en={en} />
+      <CompanyDuplicateCheck name={form.name} sourceUrl={form.sourceUrl} excludeId={prospect.id} en={en} onSelect={onSelect} />
       <div className="flex flex-wrap gap-3">
         <button disabled={busy || !form.trades.length} className="rounded bg-amber-700 px-3 py-2 text-white disabled:opacity-50">{en ? 'Save correction' : 'Enregistrer la correction'}</button>
         <button type="button" disabled={busy} className="underline" onClick={async () => {

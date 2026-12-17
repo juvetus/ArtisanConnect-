@@ -1,7 +1,8 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 
 @Entity('company_prospects')
-@Index(['sourceUrl'], { unique: true })
+@Index('IDX_company_prospects_source_url', ['sourceUrl'], { unique: true, where: '"ccimaRecordId" IS NULL' })
+@Index('IDX_company_prospects_ccima_record_id', ['ccimaRecordId'], { unique: true })
 export class CompanyProspect {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -11,6 +12,27 @@ export class CompanyProspect {
 
   @Column('text')
   sourceUrl: string;
+
+  @Column({ type: 'integer', nullable: true })
+  ccimaRecordId: number | null;
+
+  @Column({ type: 'text', nullable: true })
+  contactName: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  contactPhone: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  contactEmail: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  contactReviewAt: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  contactClearedAt: Date | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  contactClearedById: string | null;
 
   @Column({ type: 'date', nullable: true })
   sourceObservedOn: string | null;

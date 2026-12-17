@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { api } from '@/lib/api';
 import type { CompanyProspectDuplicate } from '@/lib/opportunities';
 
-export function CompanyDuplicateCheck({ name, sourceUrl, excludeId, en }: {
-  name: string; sourceUrl: string; excludeId?: string; en: boolean;
+export function CompanyDuplicateCheck({ name, sourceUrl, excludeId, en, onSelect }: {
+  name: string; sourceUrl: string; excludeId?: string; en: boolean; onSelect?: (id: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState<{
@@ -32,7 +32,7 @@ export function CompanyDuplicateCheck({ name, sourceUrl, excludeId, en }: {
     {result?.items && <>
       {result.items.length === 0 && <p role="status">{en ? 'No match found at the time of this check.' : 'Aucune correspondance trouvée au moment de la vérification.'}</p>}
       {result.items.map((item) => <div key={item.id} className="rounded bg-amber-50 p-2">
-        <p><a className="font-medium text-amber-800 underline" href={`#prospect-${item.id}`}>{item.name}</a> · {item.location || (en ? 'Location unknown' : 'Localisation inconnue')} · {item.status === 'verified' ? (en ? 'Reviewed' : 'Vérifié') : item.status === 'rejected' ? (en ? 'Rejected' : 'Rejeté') : (en ? 'Pending review' : 'À vérifier')}</p>
+        <p><a className="font-medium text-amber-800 underline" href={`#prospect-${item.id}`} onClick={onSelect ? (event) => { event.preventDefault(); onSelect(item.id); } : undefined}>{item.name}</a> · {item.location || (en ? 'Location unknown' : 'Localisation inconnue')} · {item.status === 'verified' ? (en ? 'Reviewed' : 'Vérifié') : item.status === 'rejected' ? (en ? 'Rejected' : 'Rejeté') : (en ? 'Pending review' : 'À vérifier')}</p>
         <p>{item.reasons.map((reason) => labels[reason]).join(' · ')}</p>
         <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="break-all text-amber-800 underline">{item.sourceUrl}</a>
       </div>)}
