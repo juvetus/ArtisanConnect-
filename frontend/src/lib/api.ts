@@ -210,6 +210,12 @@ export const api = {
     automationMode: 'shadow' | 'auto';
     agents: { agent: string; runs: number; automatic: number; automaticCompleted: number; completed: number; reviewRequired: number; autonomousRate: number }[];
   }>('/agents/metrics'),
+  analyzeProspect: (kind: 'artisan' | 'company', id: string) => post<{
+    subject: 'artisan' | 'village' | 'company';
+    trades: { trade: string; evidence: string[] }[];
+    duplicates: { id: string; name: string; location: string; reasons: string[] }[];
+    truncated: boolean;
+  }>(`/agents/prospecting/${kind}/${id}`),
 
   register: (data: { email?: string; phone?: string; password: string; name: string; role: Role; gender?: 'female' | 'male' | 'cooperative' | 'other'; city?: string; district?: string; neighborhood?: string; partnerId?: string; invitationToken?: string }) =>
     post<User & { developmentOtp?: string; accountStatus?: string; verificationEmailSent?: boolean }>('/auth/register', data),

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import useSWR from 'swr';
 import { api } from '@/lib/api';
+import { ProspectingAdvice } from '@/components/ProspectingAdvice';
 
 export function ArtisanSourceLeads({ en }: { en: boolean }) {
   const { data, error, mutate } = useSWR('artisan-source-leads', api.artisanSourceLeads);
@@ -45,7 +46,7 @@ export function ArtisanSourceLeads({ en }: { en: boolean }) {
       <h3 className="font-semibold">{kind === 'artisan' ? (en ? 'SIGEMIB artisans' : 'Artisans SIGEMIB') : (en ? 'MINPMEESA village partners' : 'Villages partenaires MINPMEESA')}</h3>
       {filtered.filter((item) => item.kind === kind).map((item) => {
         const duplicate = data?.some((other) => other.id !== item.id && other.kind === item.kind && norm(other.name) === norm(item.name) && norm(other.location) === norm(item.location));
-        return <details key={item.id} className="rounded border border-stone-200 p-3 text-sm">
+        return <details id={`artisan-source-${item.id}`} key={item.id} className="rounded border border-stone-200 p-3 text-sm">
           <summary className="cursor-pointer font-medium">{item.name} · {item.location}{due(item.contactReviewAt) && <span className="text-red-700"> · {en ? 'Review due' : 'Réexamen dû'}</span>}{duplicate && <span className="text-amber-800"> · {en ? 'Possible duplicate' : 'Doublon possible'}</span>}</summary>
           <div className="mt-2 space-y-1">
             <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-amber-800 underline">{en ? 'View original source' : 'Consulter la source originale'}</a>
@@ -55,6 +56,11 @@ export function ArtisanSourceLeads({ en }: { en: boolean }) {
             {item.contactEmail && <p>Email : {item.contactEmail}</p>}
             {item.contactReviewAt && <p className={due(item.contactReviewAt) ? 'font-semibold text-red-700' : ''}>{en ? 'Review by' : 'Réexaminer avant le'} {new Date(item.contactReviewAt).toLocaleDateString(en ? 'en-GB' : 'fr-FR')}</p>}
             {item.contactClearedAt && <p>{en ? 'Contact details removed' : 'Coordonnées supprimées'} : {new Date(item.contactClearedAt).toLocaleDateString(en ? 'en-GB' : 'fr-FR')}</p>}
+            <ProspectingAdvice kind="artisan" id={item.id} en={en} onSelectDuplicate={(id) => {
+              const element = document.getElementById(`artisan-source-${id}`);
+              if (element instanceof HTMLDetailsElement) { element.open = true; element.scrollIntoView(); }
+              else { setQuery(''); setDueOnly(false); requestAnimationFrame(() => { const target = document.getElementById(`artisan-source-${id}`); if (target instanceof HTMLDetailsElement) { target.open = true; target.scrollIntoView(); } }); }
+            }} />
             {(item.contactName || item.contactPhone || item.contactEmail) && <button type="button" disabled={busy} className="text-red-700 underline disabled:opacity-50" onClick={() => {
               if (!window.confirm(en ? 'Remove these contact details?' : 'Supprimer ces coordonnées ?')) return;
               void run(async () => { await api.clearArtisanSourceContacts(item.id); setNotice(en ? 'Contact details removed.' : 'Coordonnées supprimées.'); });

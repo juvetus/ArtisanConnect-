@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
-export type AgentExecutionKey = 'qualification' | 'distribution' | 'follow-up';
+export type AgentExecutionKey = 'qualification' | 'distribution' | 'follow-up' | 'prospecting';
 export type AgentExecutionOutcome = 'completed' | 'needs_information' | 'review_required' | 'no_match' | 'failed';
 
 @Entity('agent_executions')

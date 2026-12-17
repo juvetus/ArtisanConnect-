@@ -234,6 +234,21 @@ Les exécutions non sensibles sont consignées sans enregistrer le contenu des d
 exécutions enregistrées ; ce taux mesure l'autonomie, pas la qualité. Vérifier également les
 corrections admin, réponses des artisans et incidents avant d'élargir l'automatisation.
 
+Depuis une fiche dans « Sources de prospection » ou « Prospects entreprises », l'administrateur
+peut demander une analyse de prospection. Elle utilise localement les mots-clés de qualification
+sur l'activité enregistrée et affiche les indices des métiers possibles ; les entreprises sont
+limitées aux métiers de la veille. Les villages ne sont jamais classés comme artisans. L'analyse
+signale les noms identiques pour les fiches du même type et réutilise la recherche de doublons
+des entreprises ; ce sont des indices, pas des rapprochements certains. La source et les métiers
+doivent être vérifiés manuellement, notamment avant de corriger ou valider une entreprise.
+
+Un brouillon de message adapté au type de fiche peut être modifié dans le navigateur, mais il
+n'est ni enregistré ni envoyé et ne constitue pas une invitation. Aucun consentement n'est
+créé ; la licéité du canal et de la finalité ainsi que le consentement lorsqu'il est requis
+doivent être vérifiés avant tout contact. Aucune fiche, candidature ou compte n'est modifié par
+l'analyse, y compris en mode `auto`. Les statistiques de prospection enregistrent seulement le
+type de fiche et le nombre de suggestions et de doublons, sans coordonnées ni contenu du message.
+
 ## Filtres geographiques de l'espace institution
 
 L'espace `/institution` filtre les statistiques d'artisans, les dossiers comptabilises, la liste

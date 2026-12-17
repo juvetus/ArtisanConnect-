@@ -39,5 +39,6 @@ import { CcimaImportService } from './ccima-import.service.js';
   imports: [TypeOrmModule.forFeature([...OPPORTUNITY_ENTITIES, CompanyProspect, CompanyAgreement, OpportunityDisclosure, CompanyAccountLink, CompanyOpportunityFollowUp, CompanyOpportunityFollowUpEvent, OpportunityContract, OpportunityCommission, CompanyInterest, CompanyInterestDelivery]), EmailModule, WhatsAppModule],
   controllers: [CompanyRegistryController, CompanyInterestController, OpportunityContractsAdminController, OpportunityContractsController, CompanyProfileController, CompanyOpportunityFollowUpsController, CompanyAccountsController, OpportunityDisclosuresController, CompanyAgreementsController, CompanyProspectsController, OpportunitiesController],
   providers: [CcimaImportService, CompanyRegistryService, CompanyInterestRateLimitGuard, CompanyInterestService, OpportunityContractsService, CompanyFollowedOpportunitiesService, CompanyOpportunityFollowUpsService, OpportunitiesService, OpportunityAlertsService, CompanyProspectsService, CompanyAgreementsService, OpportunityDisclosuresService, CompanyAccountsService],
+  exports: [CompanyProspectsService],
 })
 export class OpportunitiesModule {}

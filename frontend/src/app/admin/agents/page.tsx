@@ -11,6 +11,7 @@ const agentLabels: Record<string, { fr: string; en: string }> = {
   qualification: { fr: 'Qualification', en: 'Qualification' },
   distribution: { fr: 'Distribution', en: 'Distribution' },
   'follow-up': { fr: 'Suivi et relances', en: 'Follow-up' },
+  prospecting: { fr: 'Prospection', en: 'Prospecting' },
 };
 
 export default function AdminAgentsPage() {
@@ -45,6 +46,7 @@ export default function AdminAgentsPage() {
             ? 'Shadow records recommendations without sending; auto enables internal matching notifications and up to two internal reminders. Recruitment invitations and business briefs still require admin action.'
             : 'Shadow mesure les recommandations sans envoi ; auto active les notifications internes de mise en relation et jusqu’à deux relances. Les invitations de recrutement et briefs entreprise restent soumis à l’admin.'}
         </p>
+        <p className="mt-1 text-sm text-stone-500">{en ? 'Prospecting analyses are initiated by an administrator on source records and company prospects. They never send messages or modify records, regardless of the automation mode.' : 'Les analyses de prospection sont déclenchées par un administrateur sur les fiches sources et prospects entreprises. Elles n’envoient aucun message et ne modifient aucune fiche, quel que soit le mode d’automatisation.'}</p>
       </header>
       {error && <p role="alert" className="rounded-md bg-red-50 p-4 text-red-700">{error.message}</p>}
       {isLoading && <p>{en ? 'Loading metrics…' : 'Chargement des métriques…'}</p>}

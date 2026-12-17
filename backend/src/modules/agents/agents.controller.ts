@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { AdminGuard } from '../auth/admin.guard.js';
 import { DistributionAgentService, type DistributionAgentInput } from './distribution-agent.service.js';
 import { FollowUpAgentService, type FollowUpAgentInput } from './follow-up-agent.service.js';
 import { QualificationAgentService, type QualificationAgentInput } from './qualification-agent.service.js';
 import { AgentExecutionsService } from '../agent-executions/agent-executions.service.js';
+import { ProspectingAgentService } from './prospecting-agent.service.js';
 
 @Controller('agents')
 export class AgentsController {
@@ -13,6 +14,7 @@ export class AgentsController {
     private readonly distributionAgent: DistributionAgentService,
     private readonly followUpAgent: FollowUpAgentService,
     private readonly executions: AgentExecutionsService,
+    private readonly prospecting: ProspectingAgentService,
   ) {}
 
   @Post('qualification')
@@ -30,6 +32,13 @@ export class AgentsController {
   @Get('metrics')
   metrics() {
     return this.executions.metrics();
+  }
+
+  @UseGuards(AdminGuard)
+  @Post('prospecting/:kind/:id')
+  analyzeProspect(@Param('kind') kind: string, @Param('id', ParseUUIDPipe) id: string) {
+    if (kind !== 'company' && kind !== 'artisan') throw new BadRequestException('Type de prospect invalide');
+    return this.prospecting.analyze(kind, id);
   }
 
   @Post('follow-up')

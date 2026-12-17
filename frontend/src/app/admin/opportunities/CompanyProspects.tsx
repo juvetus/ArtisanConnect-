@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import useSWR from 'swr';
 import { OpportunityTradePicker } from '@/components/OpportunityTradePicker';
+import { ProspectingAdvice } from '@/components/ProspectingAdvice';
 import { api } from '@/lib/api';
 import { useLanguage } from '@/lib/language-context';
 import type { CompanyOpportunityMatch } from '@/lib/opportunities';
@@ -117,6 +118,7 @@ export function CompanyProspects({ trades }: { trades: string[] }) {
         {item.status === 'verified' && <button type="button" disabled={busy} className="text-amber-800 underline" onClick={() => void action(async () => { const result = await api.companyOpportunityMatches(item.id); setMatches(result); setSelected(item.id); })}>{en ? 'Find matching notices' : 'Rechercher les avis correspondants'}</button>}
       </div>
       {item.status === 'pending' && <CompanyDuplicateCheck name={item.name} sourceUrl={item.sourceUrl} excludeId={item.id} en={en} onSelect={selectProspect} />}
+      <ProspectingAdvice key={`${item.id}-${item.revision}`} kind="company" id={item.id} en={en} onSelectDuplicate={selectProspect} />
       <CompanyRegistry prospectId={item.id} en={en} />
       <CompanyProspectEditor prospect={item} trades={trades} en={en} onUpdated={mutate} onSelect={selectProspect} />
       {selected === item.id && <div className="space-y-2 text-sm">
