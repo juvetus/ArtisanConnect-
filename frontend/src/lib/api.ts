@@ -195,6 +195,14 @@ export const api = {
     status: 'pending' | 'invited' | 'rejected';
     createdAt: string;
   }[]>('/artisan-prospects/admin'),
+  artisanSourceLeads: () => request<{
+    id: string; source: 'sigemib' | 'minpmeesa'; sourceKey: string; kind: 'artisan' | 'village';
+    sourceUrl: string; name: string; location: string; activity: string; contactName: string | null;
+    contactPhone: string | null; contactEmail: string | null; contactReviewAt: string | null; contactClearedAt: string | null;
+  }[]>('/artisan-prospects/admin/sources'),
+  importArtisanSource: (source: 'sigemib' | 'minpmeesa') =>
+    post<{ found: number; imported: number; existing: number; conflicts: number }>('/artisan-prospects/admin/sources/import', { source, approved: true }),
+  clearArtisanSourceContacts: (id: string) => post<{ cleared: boolean }>(`/artisan-prospects/admin/sources/${id}/contacts/clear`),
   decideArtisanProspect: (id: string, decision: 'invite' | 'reject') =>
     post<{ delivery?: { email: boolean; whatsapp: boolean | null; whatsappErrorCode?: string } }>(`/artisan-prospects/admin/${id}/decision`, { decision }),
   getAgentMetrics: () => request<{

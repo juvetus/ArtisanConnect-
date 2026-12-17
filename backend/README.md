@@ -96,6 +96,23 @@ La migration `CcimaCompanyImport1764500000000` est nécessaire avant l'import. S
 annulation est refusée si plusieurs fiches partagent une source, afin de ne pas perdre
 de données.
 
+## Sources de prospection artisans
+
+Dans « Candidatures artisans », la section « Sources de prospection » permet à un
+administrateur d'importer séparément les profils SIGEMIB et les villages artisanaux
+MINPMEESA après confirmation de l'autorisation. Les villages et leurs coordinateurs
+sont des partenaires potentiels, pas des candidatures d'artisans. Les fiches restent
+distinctes des candidatures volontaires : l'import ne crée aucun compte ni message
+et ne prouve aucun accord de contact.
+
+Les fiches et coordonnées sont non vérifiées et signalées pour réexamen après 12 mois.
+Les coordonnées peuvent être effacées manuellement sans être restaurées au réimport ;
+le nom du profil artisan et la référence source restent conservés. Le numéro de source
+identifie chaque fiche : les changements de nom sont signalés sans écrasement et les
+doublons restent à examiner manuellement. La migration
+`ArtisanSourceLeads1764600000000` est requise et refuse l'annulation tant que des
+fiches existent.
+
 ## E-mails transactionnels
 
 Tous les e-mails du service partage (confirmation, reinitialisation, notifications et pieces
