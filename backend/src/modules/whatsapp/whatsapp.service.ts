@@ -31,10 +31,16 @@ export class WhatsAppService {
     return this.sendTemplateDetailed(recipient, [recipientName, `${title}: ${content}`, link]);
   }
 
-  private async sendTemplateDetailed(phone: string | null | undefined, parameters: string[]): Promise<WhatsAppSendResult> {
+  async sendCompanyInterestNotification(phone: string, recipientName: string, title: string, content: string, link: string): Promise<WhatsAppSendResult> {
+    const template = this.config.get<string>('COMPANY_INTEREST_WHATSAPP_TEMPLATE')?.trim();
+    if (!template) return { success: false, errorCode: 'CONFIG_MISSING', errorMessage: 'Modèle WhatsApp entreprise absent' };
+    return this.sendTemplateDetailed(phone, [recipientName, `${title}: ${content}`, link], template);
+  }
+
+  private async sendTemplateDetailed(phone: string | null | undefined, parameters: string[], selectedTemplate?: string): Promise<WhatsAppSendResult> {
     const accessToken = this.config.get<string>('WHATSAPP_ACCESS_TOKEN');
     const phoneNumberId = this.config.get<string>('WHATSAPP_PHONE_NUMBER_ID');
-    const templateName = this.config.get<string>('WHATSAPP_NOTIFICATION_TEMPLATE')
+    const templateName = selectedTemplate || this.config.get<string>('WHATSAPP_NOTIFICATION_TEMPLATE')
       || this.config.get<string>('WHATSAPP_SERVICE_REQUEST_TEMPLATE');
     if (!accessToken || !phoneNumberId || !templateName || !phone) {
       return {

@@ -73,6 +73,14 @@ aux e-mails : `BREVO_API_KEY`, utilisee par les SMS, n'est pas modifiee.
 - Sans la cle email, le transport SMTP conserve son fonctionnement et ses variables
   `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER` et `SMTP_PASSWORD`.
   Railway Hobby bloque le SMTP sortant ; utiliser HTTPS sur ce forfait.
+- Un refus HTTP, une expiration ou une reponse sans `messageId` est signale dans les
+  journaux et retourne un echec. Il n'y a ni repli SMTP ni nouvelle tentative automatique
+  apres un echec HTTPS, pour eviter les doubles envois. Un `messageId` confirme
+  l'acceptation par Brevo, pas la reception finale : verifier les evenements Brevo et la boite.
+
+Configurer la cle uniquement dans les variables du backend de l'environnement concerne,
+jamais dans le frontend, les journaux ou Git, puis redeployer. Ne pas modifier les cles SMS.
+Les alertes d'opportunites restent soumises a `OPPORTUNITY_EMAIL_ENABLED` et au consentement.
 
 ## Invitations d'artisans
 
@@ -93,14 +101,62 @@ n'est envoyée qu'après validation individuelle par un administrateur.
 L'email est obligatoire. WhatsApp n'est utilisé que si le candidat a explicitement consenti et
 si `ARTISAN_INVITATION_WHATSAPP_ENABLED=true`; ce paramètre reste `false` par défaut, séparément
 des alertes d'opportunités.
-- Un refus HTTP, une expiration ou une reponse sans `messageId` est signale dans les
-  journaux et retourne un echec. Il n'y a ni repli SMTP ni nouvelle tentative automatique
-  apres un echec HTTPS, pour eviter les doubles envois. Un `messageId` confirme
-  l'acceptation par Brevo, pas la reception finale : verifier les evenements Brevo et la boite.
 
-Configurer la cle uniquement dans les variables du backend de l'environnement concerne,
-jamais dans le frontend, les journaux ou Git, puis redeployer. Ne pas modifier les cles SMS.
-Les alertes d'opportunites restent soumises a `OPPORTUNITY_EMAIL_ENABLED` et au consentement.
+## Demandes volontaires d'entreprises
+
+Depuis un groupe approuvé, l'administration peut préparer un appel aux entreprises. Le lien
+`/company-interest` devient utilisable après confirmation d'envoi de l'appel au groupe.
+L'entreprise déclare son activité, ses métiers et son accord distinct pour chaque canal de
+contact choisi. Elle reçoit un lien privé permettant de retirer tous ses accords ; l'admin peut
+aussi les retirer sur demande. Une déclaration ne vérifie ni l'identité ni la possession du contact.
+
+L'administration voit les correspondances avec les avis publiés et non expirés. Un message
+générique, sans détail d'avis ni promesse d'éligibilité, n'est envoyé qu'après validation
+individuelle. Un seul essai est autorisé par demande, avis et canal : vérifier le fournisseur
+avant toute intervention manuelle si le résultat est inconnu. Les messages ne constituent pas
+un accord commercial ni une autorisation d'accès aux détails.
+
+Les canaux `COMPANY_INTEREST_EMAIL_ENABLED` et `COMPANY_INTEREST_WHATSAPP_ENABLED` restent
+désactivés par défaut. L'email exige aussi `SMTP_ENABLED=true`. WhatsApp exige un modèle
+`COMPANY_INTEREST_WHATSAPP_TEMPLATE` approuvé pour cette finalité et trois paramètres (nom,
+message, lien), ainsi que la configuration WhatsApp existante. Vérifier les autorisations,
+consentements, restrictions fournisseur et règles de conservation avant activation.
+Ce parcours ne découvre pas automatiquement les entreprises et ne vérifie pas leur existence
+légale ; aucune source externe de découverte d'entreprises n'est encore active.
+Les demandes ne créent pas de fiche prospect et ne sont pas reliées automatiquement aux
+accords commerciaux. Un groupe déjà marqué envoyé ne permet pas de préparer un second appel
+depuis cette interface.
+
+Avant publication, définir les durées de conservation et la procédure de suppression, et
+vérifier les protections contre les soumissions abusives sur le formulaire public. Vérifier également le
+modèle WhatsApp, les droits et la délivrabilité ; aucun envoi réel n'est couvert par les tests
+locaux. Les tests d'intégration `company-interest.integration.spec.ts` s'exécutent uniquement
+avec `COMPANY_INTEREST_INTEGRATION=true` et un PostgreSQL local de test ; ils créent puis
+suppriment leur propre schéma temporaire.
+
+Le formulaire public limite les soumissions et retraits à 20 tentatives par fenêtre de
+15 minutes et par adresse IP vue par Express, de manière partagée entre instances PostgreSQL.
+Configurer `COMPANY_INTEREST_RATE_LIMIT_SECRET` avec un secret aléatoire d'au moins
+32 caractères ; sinon ces opérations échouent de manière fermée. Les adresses ne sont pas
+stockées en clair : une empreinte HMAC temporaire est purgée après expiration.
+Les en-têtes `X-Forwarded-For` ne sont pas fiables par défaut. Derrière un proxy, toutes les
+requêtes peuvent partager la limite : configurer une infrastructure de proxy de confiance
+appropriée et vérifier l'adresse effectivement observée avant publication. Ce contrôle ne
+remplace pas une protection réseau distribuée.
+
+Les demandes retirées affichent une date de réexamen proposée à 21 jours. Les preuves de
+consentement et d'envoi restent conservées : aucune suppression ni anonymisation automatique
+n'est activée tant que la règle, les preuves nécessaires et leur durée ne sont pas validées
+juridiquement. Les demandes actives ne sont pas concernées par ce délai proposé.
+
+Le contrôle admin Topograph est désactivé par défaut (`TOPOGRAPH_ENABLED=false`). Il exige
+un compte, une clé `TOPOGRAPH_API_KEY` et des droits d'utilisation ; une recherche transmet
+le nom du prospect à Topograph. Recherche et demande de fiche peuvent être facturées et exigent une confirmation.
+La couverture Cameroun est en bêta et repose sur le fichier fiscal DGI, pas sur une vérification
+directe du RCCM ou des pouvoirs du représentant. Les résultats temporaires doivent être comparés
+à la fiche par l'admin et ne changent jamais automatiquement son statut. Ils ne sont pas
+enregistrés comme preuve. Sans fournisseur de découverte autorisé, aucune recherche autonome
+de nouvelles entreprises n'est activée.
 
 ## Automatisation des agents
 

@@ -27,10 +27,16 @@ import { OpportunityContract } from '../../entities/opportunity-contract.entity.
 import { OpportunityCommission } from '../../entities/opportunity-commission.entity.js';
 import { OpportunityContractsAdminController, OpportunityContractsController } from './opportunity-contracts.controller.js';
 import { OpportunityContractsService } from './opportunity-contracts.service.js';
+import { CompanyInterest, CompanyInterestDelivery } from '../../entities/company-interest.entity.js';
+import { CompanyInterestController } from './company-interest.controller.js';
+import { CompanyInterestService } from './company-interest.service.js';
+import { CompanyInterestRateLimitGuard } from './company-interest-rate-limit.guard.js';
+import { CompanyRegistryController } from './company-registry.controller.js';
+import { CompanyRegistryService } from './company-registry.service.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([...OPPORTUNITY_ENTITIES, CompanyProspect, CompanyAgreement, OpportunityDisclosure, CompanyAccountLink, CompanyOpportunityFollowUp, CompanyOpportunityFollowUpEvent, OpportunityContract, OpportunityCommission]), EmailModule, WhatsAppModule],
-  controllers: [OpportunityContractsAdminController, OpportunityContractsController, CompanyProfileController, CompanyOpportunityFollowUpsController, CompanyAccountsController, OpportunityDisclosuresController, CompanyAgreementsController, CompanyProspectsController, OpportunitiesController],
-  providers: [OpportunityContractsService, CompanyFollowedOpportunitiesService, CompanyOpportunityFollowUpsService, OpportunitiesService, OpportunityAlertsService, CompanyProspectsService, CompanyAgreementsService, OpportunityDisclosuresService, CompanyAccountsService],
+  imports: [TypeOrmModule.forFeature([...OPPORTUNITY_ENTITIES, CompanyProspect, CompanyAgreement, OpportunityDisclosure, CompanyAccountLink, CompanyOpportunityFollowUp, CompanyOpportunityFollowUpEvent, OpportunityContract, OpportunityCommission, CompanyInterest, CompanyInterestDelivery]), EmailModule, WhatsAppModule],
+  controllers: [CompanyRegistryController, CompanyInterestController, OpportunityContractsAdminController, OpportunityContractsController, CompanyProfileController, CompanyOpportunityFollowUpsController, CompanyAccountsController, OpportunityDisclosuresController, CompanyAgreementsController, CompanyProspectsController, OpportunitiesController],
+  providers: [CompanyRegistryService, CompanyInterestRateLimitGuard, CompanyInterestService, OpportunityContractsService, CompanyFollowedOpportunitiesService, CompanyOpportunityFollowUpsService, OpportunitiesService, OpportunityAlertsService, CompanyProspectsService, CompanyAgreementsService, OpportunityDisclosuresService, CompanyAccountsService],
 })
 export class OpportunitiesModule {}

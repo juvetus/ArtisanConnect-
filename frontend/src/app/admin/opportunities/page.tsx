@@ -8,6 +8,7 @@ import { useLanguage } from '@/lib/language-context';
 import { opportunityDate, type Opportunity } from '@/lib/opportunities';
 import { OpportunityTradePicker } from '@/components/OpportunityTradePicker';
 import { CompanyProspects } from './CompanyProspects';
+import { CompanyInterests } from './CompanyInterests';
 
 const sourceGroups = [
   ['public', 'Marchés publics Cameroun — priorité 1', 'Cameroon public procurement — priority 1'],
@@ -99,9 +100,19 @@ export default function AdminOpportunitiesPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <header><h1 className="text-3xl font-semibold">{en ? 'Tender monitoring' : 'Veille des appels d’offres'}</h1><p className="mt-2 text-stone-600">{en ? 'Collection → AI trade suggestions → human validation → opted-in alerts. No bid is submitted automatically.' : 'Collecte → suggestion des métiers par IA → validation humaine → alertes sur abonnement. Aucune soumission automatique aux marchés.'}</p></header>
+      {user?.role === 'admin' && dashboard && <details className="rounded-lg border border-amber-200 bg-amber-50 p-5 text-sm text-stone-800">
+        <summary className="cursor-pointer text-base font-semibold">{en ? 'How to use this page' : 'Comment utiliser cette page ?'}</summary>
+        <ol className="mt-4 list-decimal space-y-3 pl-5">
+          <li>{en ? 'Prepare opportunities: collect or add a notice, check its source, deadline and trades, then publish it. Matching only uses published notices that have not expired.' : 'Préparez les opportunités : collectez ou ajoutez un avis, vérifiez sa source, son échéance et ses métiers, puis publiez-le. Les rapprochements utilisent les avis publiés et non expirés.'} <a href="#avis" className="text-amber-800 underline">{en ? 'Review notices' : 'Voir les avis'}</a></li>
+          <li>{en ? 'Find companies: enter a prospect from an authorized source, or invite companies to submit a voluntary request through an approved group. The two lists are separate; a request does not automatically create a prospect.' : 'Trouvez des entreprises : saisissez un prospect depuis une source autorisée ou invitez-les à déposer une demande volontaire via un groupe approuvé. Les deux listes sont séparées : une demande ne crée pas automatiquement un prospect.'} <a href="#prospects-entreprises" className="text-amber-800 underline">{en ? 'Prospects' : 'Prospects'}</a> · <a href="#demandes-entreprises" className="text-amber-800 underline">{en ? 'Voluntary requests' : 'Demandes volontaires'}</a></li>
+          <li>{en ? 'Review the company and its source. For a prospect, mark it reviewed, then select “Find matching notices”. For a voluntary request, matching notices appear automatically. A shared trade suggests a match; the same location is an additional indicator, not proof of eligibility.' : 'Examinez l’entreprise et sa source. Pour un prospect, marquez la fiche vérifiée puis cliquez sur « Rechercher les avis correspondants ». Pour une demande volontaire, les avis correspondants s’affichent automatiquement. Un métier commun suggère un rapprochement ; la même localisation est un indice supplémentaire, pas une preuve d’éligibilité.'}</li>
+          <li>{en ? 'Before approving an email or WhatsApp message, check the declared permission for that channel and the message preview. The intended process requires a separately verified signed agreement and individual administrator authorization before detailed disclosure.' : 'Avant de valider un email ou WhatsApp, contrôlez l’accord déclaré pour ce canal et l’aperçu du message. Le processus prévu exige un accord signé vérifié séparément et une autorisation individuelle de l’administrateur avant tout dévoilement détaillé.'}</li>
+        </ol>
+        <p className="mt-4 text-stone-700">{en ? 'Company discovery and legal verification are not automatic. Topograph, when configured, provides clues to review, not certification.' : 'La découverte d’entreprises et leur vérification légale ne sont pas automatiques. Topograph, lorsqu’il est configuré, fournit des indices à examiner, pas une certification.'}</p>
+      </details>}
       {(error || dashboardError || listError) && <p role="alert" className="rounded-md bg-red-50 p-4 text-red-700">{error || dashboardError?.message || listError?.message}</p>}
       {notice && <p role="status" className="rounded-md bg-green-50 p-4 text-green-800">{notice}</p>}
-      {user?.role === 'admin' && dashboard && <CompanyProspects trades={dashboard.trades} />}
+      {user?.role === 'admin' && dashboard && <><CompanyInterests /><CompanyProspects trades={dashboard.trades} /></>}
       {dashboard && <>
         <section className="space-y-4 rounded-lg border border-stone-200 bg-white p-5">
           <h2 className="text-xl font-semibold">{en ? 'Sources & monitoring' : 'Sources et suivi'}</h2>
@@ -146,7 +157,7 @@ export default function AdminOpportunitiesPage() {
         <label className="block text-sm">{en ? 'Deadline (Cameroon time), optional until publication' : 'Échéance (heure du Cameroun), facultative avant publication'}<input type="datetime-local" className="field mt-1" value={manual.deadline} onChange={(e) => setManual({ ...manual, deadline: e.target.value })} /></label>
         <button disabled={busy} className="rounded-md bg-amber-700 px-4 py-2 text-sm text-white disabled:opacity-50">{en ? 'Create draft' : 'Créer le brouillon'}</button>
       </form></details>}
-      {data && dashboard && <section className="space-y-4">
+      {data && dashboard && <section id="avis" className="space-y-4">
         <label className="block text-sm font-medium">{en ? 'Status filter (current page)' : 'Filtrer par statut (page actuelle)'}<select className="field mt-1" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{en ? 'All statuses' : 'Tous les statuts'}</option><option value="draft">{en ? 'Drafts' : 'Brouillons'}</option><option value="published">{en ? 'Published' : 'Publiés'}</option><option value="archived">{en ? 'Archived' : 'Archivés'}</option></select></label>
         {data.items.filter((item) => !status || item.status === status).map((item) => <ReviewNotice key={`${item.id}-${item.status}`} item={item} trades={dashboard.trades} writable={writable} onAction={action} busy={busy} />)}
         {!data.items.length && <p>{en ? 'No opportunity collected yet.' : 'Aucune opportunité collectée pour le moment.'}</p>}

@@ -80,6 +80,20 @@ const delete_ = <T>(path: string) =>
   request<T>(path, { method: 'DELETE' });
 
 export const api = {
+  companyInterestTrades: () => request<string[]>('/company-interest/trades'),
+  submitCompanyInterest: (data: { name: string; activity: string; location: string; trades: string[]; phone: string; email: string; whatsappConsent: boolean; emailConsent: boolean; sourceProposalId: string }) =>
+    post<{ id: string; withdrawalToken: string }>('/company-interest', data),
+  withdrawCompanyInterest: (token: string) => post<{ withdrawn: boolean }>('/company-interest/withdraw', { token }),
+  withdrawCompanyInterestByAdmin: (id: string) => post<{ withdrawn: boolean }>(`/company-interest/admin/${id}/withdraw`),
+  companyInterestRetention: () => request<{ due: number; automaticDeletion: boolean }>('/company-interest/admin/retention'),
+  companyInterests: () => request<Array<{
+    id: string; name: string; activity: string; location: string; trades: string[]; phone: string | null; email: string | null;
+    whatsappConsentAt: string | null; emailConsentAt: string | null; withdrawnAt: string | null;
+    source: { name?: string; url?: string } | null;
+    matches: Array<{ id: string; title: string; deadline: string; trades: string[]; sameLocation: boolean; deliveries: Array<{ channel: 'email' | 'whatsapp'; status: 'sending' | 'sent' | 'failed'; error: string | null }> }>;
+  }>>('/company-interest/admin'),
+  sendCompanyInterest: (id: string, opportunityId: string, channel: 'email' | 'whatsapp') =>
+    post<{ status: 'sent' | 'failed'; error: string | null }>(`/company-interest/admin/${id}/opportunities/${opportunityId}/send`, { channel, approved: true }),
   myCompanies: () => request<MyCompany[]>('/opportunities/company/companies'),
   myFollowedOpportunities: () => request<MyFollowedOpportunity[]>('/opportunities/company/follow-ups'),
   followOpportunityForCompany: (prospectId: string, opportunityId: string) => post<{ id: string }>(`/opportunities/company/companies/${prospectId}/follow-ups/${opportunityId}`),
@@ -100,6 +114,9 @@ export const api = {
   disputeOpportunityCommission: (contractId: string, reason: string) => post<OpportunityCommission>(`/opportunities/admin/company-prospects/contracts/${contractId}/commission/dispute`, { reason }),
   cancelOpportunityCommission: (contractId: string, reason: string) => post<OpportunityCommission>(`/opportunities/admin/company-prospects/contracts/${contractId}/commission/cancel`, { reason }),
   companyProspects: () => request<CompanyProspect[]>('/opportunities/admin/company-prospects'),
+  companyRegistrySearch: (prospectId: string) => post<{ id: string; legalName: string }[]>(`/opportunities/admin/company-registry/search/${prospectId}`, {}),
+  companyRegistryProfile: (id: string) => post<{ requestId: string; state: string; company: { id: string; legalName: string; active: boolean | null; status: string | null } | null }>('/opportunities/admin/company-registry/profile', { id, approved: true }),
+  companyRegistryResult: (requestId: string) => post<{ requestId: string; state: string; company: { id: string; legalName: string; active: boolean | null; status: string | null } | null }>('/opportunities/admin/company-registry/result', { requestId }),
   createCompanyProspect: (data: { name: string; sourceUrl: string; sourceObservedOn?: string | null; activity: string; location: string; trades: string[] }) => post<CompanyProspect>('/opportunities/admin/company-prospects', data),
   checkCompanyProspectDuplicates: (data: { name: string; sourceUrl: string; excludeId?: string }) => post<{ items: CompanyProspectDuplicate[]; truncated: boolean }>('/opportunities/admin/company-prospects/duplicates/check', data),
   reviewCompanyProspect: (id: string, status: 'verified' | 'rejected', revision: number) => post<CompanyProspect>(`/opportunities/admin/company-prospects/${id}/review`, { status, revision }),

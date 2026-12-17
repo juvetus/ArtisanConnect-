@@ -170,6 +170,15 @@ function ProposalCard({ proposal, busy, en, message, onMessage, onRun }: {
         }} className="rounded-md border border-amber-300 px-4 py-2 text-sm text-amber-900 disabled:opacity-50">
           {en ? 'Use artisan recruitment message' : 'Insérer l’appel à artisans'}
         </button>
+        <button type="button" disabled={busy} onClick={() => {
+          const recruitmentUrl = new URL('/company-interest', window.location.origin);
+          recruitmentUrl.searchParams.set('sourceProposalId', proposal.id);
+          onMessage(en
+            ? `Does your company want to learn about relevant opportunities? Submit your details and choose whether ArtisanConnect may contact you.\n${recruitmentUrl.toString()}`
+            : `Votre entreprise souhaite connaître les opportunités adaptées à son activité ? Transmettez vos informations et choisissez si ArtisanConnect peut vous contacter.\n${recruitmentUrl.toString()}`);
+        }} className="rounded-md border border-amber-300 px-4 py-2 text-sm text-amber-900 disabled:opacity-50">
+          {en ? 'Use company recruitment message' : 'Insérer l’appel aux entreprises'}
+        </button>
         <label className="block text-sm">{en ? 'Request message' : 'Message de demande'}<textarea className="field mt-1" rows={4} value={message} onChange={(event) => onMessage(event.target.value)} placeholder={en ? 'Hello, we would like to share an ArtisanConnect request...' : 'Bonjour, nous souhaitons partager une demande ArtisanConnect...'} /></label>
         <button type="button" disabled={busy || !message.trim()} onClick={() => void onRun(() => api.prepareGroupRequest(proposal.id, message), en ? 'Request prepared. Open the group and send it manually.' : 'Demande préparée. Ouvrez le groupe et envoyez-la manuellement.')} className="rounded-md bg-amber-700 px-4 py-2 text-sm text-white disabled:opacity-50">{en ? 'Confirm and prepare request' : 'Confirmer et préparer la demande'}</button>
       </div>}
