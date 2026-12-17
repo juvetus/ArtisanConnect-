@@ -1,4 +1,4 @@
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
@@ -35,6 +35,40 @@ export class WhatsAppService {
     const template = this.config.get<string>('COMPANY_INTEREST_WHATSAPP_TEMPLATE')?.trim();
     if (!template) return { success: false, errorCode: 'CONFIG_MISSING', errorMessage: 'Modèle WhatsApp entreprise absent' };
     return this.sendTemplateDetailed(phone, [recipientName, `${title}: ${content}`, link], template);
+  }
+
+  assertProspectingReplyConfigured() {
+    if (!this.config.get<string>('WHATSAPP_ACCESS_TOKEN')?.trim() || !this.config.get<string>('WHATSAPP_PHONE_NUMBER_ID')?.trim()) {
+      throw new ServiceUnavailableException('Configuration WhatsApp incomplète');
+    }
+    const version = this.config.get<string>('WHATSAPP_GRAPH_API_VERSION', 'v22.0');
+    if (!/^v\d+\.\d+$/.test(version)) throw new ServiceUnavailableException('Version de l’API WhatsApp invalide');
+  }
+
+  async sendProspectingReply(recipientId: string, text: string): Promise<string> {
+    this.assertProspectingReplyConfigured();
+    if (!/^[1-9]\d{8,14}$/.test(recipientId) || !text.trim() || text.length > 4096) throw new BadRequestException('Destinataire ou message WhatsApp invalide');
+    const version = this.config.get<string>('WHATSAPP_GRAPH_API_VERSION', 'v22.0');
+    let response: Response;
+    try {
+      response = await fetch(`https://graph.facebook.com/${version}/${this.config.get<string>('WHATSAPP_PHONE_NUMBER_ID')}/messages`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.config.get<string>('WHATSAPP_ACCESS_TOKEN')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messaging_product: 'whatsapp', to: recipientId, type: 'text', text: { body: text } }),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      throw new ServiceUnavailableException('Résultat WhatsApp incertain. Vérifiez le fournisseur avant toute nouvelle tentative.');
+    }
+    if (!response.ok) throw new ServiceUnavailableException(`WhatsApp a refusé la demande (HTTP ${response.status}). Vérifiez le fournisseur avant toute nouvelle tentative.`);
+    let payload: { messages?: { id?: unknown }[] };
+    try { payload = await response.json() as typeof payload; }
+    catch { throw new ServiceUnavailableException('Réponse WhatsApp illisible. Vérifiez le fournisseur avant toute nouvelle tentative.'); }
+    const providerId = payload.messages?.[0]?.id;
+    if (typeof providerId !== 'string' || !providerId || providerId.length > 255) {
+      throw new ServiceUnavailableException('Identifiant WhatsApp absent. Vérifiez le fournisseur avant toute nouvelle tentative.');
+    }
+    return providerId;
   }
 
   private async sendTemplateDetailed(phone: string | null | undefined, parameters: string[], selectedTemplate?: string): Promise<WhatsAppSendResult> {

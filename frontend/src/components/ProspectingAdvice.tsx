@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { api } from '@/lib/api';
+import { prospectingPhoneChoices, prospectingWhatsappHref } from '@/lib/whatsapp';
 
 type Advice = Awaited<ReturnType<typeof api.analyzeProspect>>;
 
@@ -16,19 +17,23 @@ function draftFor(subject: Advice['subject'], en: boolean) {
   return 'Bonjour,\n\nJe souhaite vous présenter ArtisanConnect, une plateforme destinée aux artisans. Souhaitez-vous en savoir plus ?\n\n[Votre nom]';
 }
 
-export function ProspectingAdvice({ kind, id, en, onSelectDuplicate }: {
-  kind: 'artisan' | 'company'; id: string; en: boolean; onSelectDuplicate?: (id: string) => void;
+export function ProspectingAdvice({ kind, id, en, onSelectDuplicate, sourcePhone }: {
+  kind: 'artisan' | 'company'; id: string; en: boolean; onSelectDuplicate?: (id: string) => void; sourcePhone?: string | null;
 }) {
   const [advice, setAdvice] = useState<Advice | null>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [phone, setPhone] = useState('');
+  const [contactApproved, setContactApproved] = useState(false);
+  const whatsappLink = prospectingWhatsappHref(phone, draft);
+  const phoneChoices = sourcePhone ? prospectingPhoneChoices(sourcePhone) : [];
   const labels: Record<string, string> = en
     ? { name: 'same name', location: 'same location', current_source: 'same source', previous_source: 'previous source' }
     : { name: 'même nom', location: 'même localisation', current_source: 'même source', previous_source: 'ancienne source' };
 
   async function analyze() {
-    setBusy(true); setError(''); setAdvice(null); setDraft('');
+    setBusy(true); setError(''); setAdvice(null); setDraft(''); setContactApproved(false);
     try {
       const result = await api.analyzeProspect(kind, id);
       setAdvice(result);
@@ -59,9 +64,23 @@ export function ProspectingAdvice({ kind, id, en, onSelectDuplicate }: {
         {advice.truncated && <p>{en ? 'Only the first 20 results are shown.' : 'Seuls les 20 premiers résultats sont affichés.'}</p>}
       </div>
       <label className="block font-medium">{en ? 'Editable message draft (not sent or saved)' : 'Brouillon modifiable (ni envoyé ni enregistré)'}
-        <textarea rows={5} className="field mt-1 font-normal" value={draft} onChange={(event) => setDraft(event.target.value)} />
+        <textarea rows={5} className="field mt-1 font-normal" value={draft} onChange={(event) => { setDraft(event.target.value); setContactApproved(false); }} />
       </label>
       <p className="text-stone-700">{en ? 'Before any contact, check that the channel and purpose are authorized and obtain consent where required. Published contact details do not establish consent. This draft is not an invitation.' : 'Avant tout contact, vérifiez que le canal et la finalité sont autorisés et obtenez le consentement si nécessaire. Des coordonnées publiées ne prouvent pas un consentement. Ce brouillon n’est pas une invitation.'}</p>
+      {sourcePhone && <div className="space-y-2 border-t border-amber-200 pt-2">
+        <p>{en ? 'Select one number from the source above and enter it below. WhatsApp availability is not verified.' : 'Choisissez un seul numéro parmi ceux de la source ci-dessus et saisissez-le ci-dessous. Sa disponibilité sur WhatsApp n’est pas vérifiée.'}</p>
+        {phoneChoices.length > 0 && <div className="flex flex-wrap gap-2">{phoneChoices.map((choice) => <button key={choice} type="button" className="rounded border border-green-700 px-2 py-1 text-green-800" onClick={() => { setPhone(choice); setContactApproved(false); }}>{choice}</button>)}</div>}
+        <label className="block">{en ? 'Recipient number' : 'Numéro du destinataire'}
+          <input type="tel" inputMode="tel" autoComplete="off" className="field mt-1" value={phone} placeholder="+237 6XX XXX XXX" onChange={(event) => { setPhone(event.target.value); setContactApproved(false); }} />
+        </label>
+        {phone.trim() && !whatsappLink && draft.trim() && <p role="alert" className="text-red-700">{en ? 'Enter one valid number; include the country code for numbers outside Cameroon.' : 'Saisissez un seul numéro valide ; indiquez le code pays pour un numéro hors Cameroun.'}</p>}
+        {!draft.trim() && <p role="alert" className="text-red-700">{en ? 'Enter a message before opening WhatsApp.' : 'Renseignez un message avant d’ouvrir WhatsApp.'}</p>}
+        <label className="flex items-start gap-2"><input type="checkbox" checked={contactApproved} onChange={(event) => setContactApproved(event.target.checked)} />{en ? 'I have checked that this WhatsApp contact is authorized for this recipient and purpose.' : 'J’ai vérifié que ce contact WhatsApp est autorisé pour ce destinataire et cette finalité.'}</label>
+        {whatsappLink && contactApproved
+          ? <a href={whatsappLink} target="_blank" rel="noopener noreferrer" className="inline-block rounded bg-green-700 px-3 py-2 text-white">{en ? 'Open WhatsApp' : 'Ouvrir WhatsApp'}</a>
+          : <button type="button" disabled className="rounded bg-green-700 px-3 py-2 text-white opacity-50">{en ? 'Open WhatsApp' : 'Ouvrir WhatsApp'}</button>}
+        <p className="text-stone-700">{en ? 'WhatsApp opens with this number and message. You must send it there; ArtisanConnect does not record delivery or this confirmation.' : 'WhatsApp s’ouvre avec ce numéro et ce message. Vous devez l’envoyer dans WhatsApp ; ArtisanConnect n’enregistre ni l’envoi ni cette confirmation.'}</p>
+      </div>}
     </>}
   </div>;
 }

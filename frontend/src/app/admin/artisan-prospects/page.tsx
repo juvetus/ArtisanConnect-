@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
 import { ArtisanSourceLeads } from './ArtisanSourceLeads';
+import { ProspectingWhatsAppInbox } from './ProspectingWhatsAppInbox';
 
 type Prospect = Awaited<ReturnType<typeof api.getArtisanProspects>>[number];
 
@@ -72,6 +73,10 @@ export default function AdminArtisanProspectsPage() {
         </p>
       </header>
       {(error || notice) && <p role={error ? 'alert' : 'status'} className={`rounded-md p-4 ${error ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-800'}`}>{notice || error?.message}</p>}
+      <details className="rounded-lg border border-stone-200 bg-white p-5">
+        <summary className="cursor-pointer text-xl font-semibold">{en ? 'WhatsApp replies to review' : 'Réponses WhatsApp à examiner'}</summary>
+        <div className="mt-4"><ProspectingWhatsAppInbox en={en} /></div>
+      </details>
       <details className="rounded-lg border border-stone-200 bg-white p-5">
         <summary className="cursor-pointer text-xl font-semibold">{en ? 'Prospecting sources' : 'Sources de prospection'}</summary>
         <div className="mt-4"><ArtisanSourceLeads en={en} /></div>

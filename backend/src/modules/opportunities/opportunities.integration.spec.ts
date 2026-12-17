@@ -133,7 +133,7 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
   });
 
   it('restricts admin actions to admins/editors, and protects artisan endpoints', async () => {
-    const controller = new OpportunitiesController(service, alerts);
+    const controller = new OpportunitiesController(service, alerts, {} as never);
     const viewer = { id: randomUUID(), email: 'viewer@example.test', role: 'viewer' as const };
     const client = { ...viewer, role: 'client' as const };
     expect(() => controller.collect(viewer)).toThrow('administration');
@@ -309,7 +309,7 @@ describe.skipIf(!enabled)('Opportunity workflow on isolated local PostgreSQL sch
   it('hides notice details and group data until individually authorized, and revokes access', async () => {
     const owner = await artisan(), visitor = await artisan(), client = await artisan({ role: 'client' }), company = await artisan({ role: 'company' }), otherCompany = await artisan({ role: 'company' });
     const notice = await published();
-    const controller = new OpportunitiesController(service, alerts);
+    const controller = new OpportunitiesController(service, alerts, {} as never);
     const ownerAuth = { id: owner.id, email: owner.email, role: 'artisan' as const };
     const clientAuth = { id: client.id, email: client.email, role: 'client' as const };
     const companyAuth = { id: company.id, email: company.email, role: 'company' as const };

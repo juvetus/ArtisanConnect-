@@ -34,3 +34,4 @@ export { ArtisanInvitation } from './artisan-invitation.entity.js';
 export { ArtisanProspect } from './artisan-prospect.entity.js';
 export { ArtisanSourceLead } from './artisan-source-lead.entity.js';
 export { AgentExecution } from './agent-execution.entity.js';
+export { ProspectingWhatsAppMessage } from './prospecting-whatsapp-message.entity.js';

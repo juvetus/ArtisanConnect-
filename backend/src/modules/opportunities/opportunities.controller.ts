@@ -1,13 +1,14 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Param, ParseUUIDPipe, Patch, Post, Query, RawBody } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, RawBody } from '@nestjs/common';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator.js';
 import { OpportunitiesService } from './opportunities.service.js';
 import { OpportunityAlertsService } from './opportunity-alerts.service.js';
 import { Public } from '../auth/public.decorator.js';
 import type { WhatsAppWebhookHeaders } from '../whatsapp/whatsapp.service.js';
+import { ProspectingWhatsAppService } from '../whatsapp/prospecting-whatsapp.service.js';
 
 @Controller('opportunities')
 export class OpportunitiesController {
-  constructor(private readonly service: OpportunitiesService, private readonly alerts: OpportunityAlertsService) {}
+  constructor(private readonly service: OpportunitiesService, private readonly alerts: OpportunityAlertsService, private readonly prospectingWhatsApp: ProspectingWhatsAppService) {}
 
   private admin(user: AuthUser, write = false) {
     if (!(write ? ['admin', 'editor'] : ['admin', 'editor', 'viewer']).includes(user.role)) throw new ForbiddenException('Accès réservé à l’administration');
@@ -49,13 +50,33 @@ export class OpportunitiesController {
   }
 
   @Public()
+  @Get('whatsapp/webhook')
+  verifyWhatsAppWebhook(@Query('hub.mode') mode: unknown, @Query('hub.verify_token') token: unknown, @Query('hub.challenge') challenge: unknown) {
+    return this.prospectingWhatsApp.verifySubscription(mode, token, challenge);
+  }
+
+  @Public()
   @Post('whatsapp/webhook')
-  whatsappWebhook(
+  @HttpCode(200)
+  async whatsappWebhook(
     @Body() body: Record<string, unknown>,
     @Headers() headers: WhatsAppWebhookHeaders,
     @RawBody() rawBody?: Buffer,
   ) {
-    return this.alerts.handleWhatsAppWebhook(body, headers, rawBody);
+    const entries = Array.isArray(body?.entry) ? body.entry : [];
+    const changes = entries.flatMap((entry: unknown) => {
+      if (!entry || typeof entry !== 'object' || !('changes' in entry) || !Array.isArray(entry.changes)) return [];
+      return entry.changes;
+    });
+    const values = changes.flatMap((change: unknown) => {
+      if (!change || typeof change !== 'object' || !('value' in change) || !change.value || typeof change.value !== 'object' || Array.isArray(change.value)) return [];
+      return [change.value as Record<string, unknown>];
+    });
+    const hasMessages = values.some((value) => Array.isArray(value.messages) && value.messages.length > 0);
+    const hasStatuses = values.some((value) => Array.isArray(value.statuses) && value.statuses.length > 0);
+    if (hasMessages) await this.prospectingWhatsApp.receive(body, headers, rawBody);
+    if (hasStatuses || !hasMessages) return this.alerts.handleWhatsAppWebhook(body, headers, rawBody);
+    return { success: true, updated: 0 };
   }
 
   @Get('admin/notices')

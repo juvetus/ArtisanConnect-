@@ -56,7 +56,7 @@ export function ArtisanSourceLeads({ en }: { en: boolean }) {
             {item.contactEmail && <p>Email : {item.contactEmail}</p>}
             {item.contactReviewAt && <p className={due(item.contactReviewAt) ? 'font-semibold text-red-700' : ''}>{en ? 'Review by' : 'Réexaminer avant le'} {new Date(item.contactReviewAt).toLocaleDateString(en ? 'en-GB' : 'fr-FR')}</p>}
             {item.contactClearedAt && <p>{en ? 'Contact details removed' : 'Coordonnées supprimées'} : {new Date(item.contactClearedAt).toLocaleDateString(en ? 'en-GB' : 'fr-FR')}</p>}
-            <ProspectingAdvice kind="artisan" id={item.id} en={en} onSelectDuplicate={(id) => {
+            <ProspectingAdvice kind="artisan" id={item.id} en={en} sourcePhone={item.contactPhone} onSelectDuplicate={(id) => {
               const element = document.getElementById(`artisan-source-${id}`);
               if (element instanceof HTMLDetailsElement) { element.open = true; element.scrollIntoView(); }
               else { setQuery(''); setDueOnly(false); requestAnimationFrame(() => { const target = document.getElementById(`artisan-source-${id}`); if (target instanceof HTMLDetailsElement) { target.open = true; target.scrollIntoView(); } }); }

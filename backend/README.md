@@ -113,6 +113,54 @@ doublons restent à examiner manuellement. La migration
 `ArtisanSourceLeads1764600000000` est requise et refuse l'annulation tant que des
 fiches existent.
 
+### Réception et suivi WhatsApp
+
+La file « Réponses WhatsApp » de « Candidatures artisans » est réservée aux
+administrateurs. Elle classe certains messages courts à titre indicatif et propose,
+pour un intérêt possible, un texte modifiable. L'identité et l'autorisation doivent
+être vérifiées : un numéro correspondant ne prouve pas l'identité. L'association
+est manuelle et possible seulement avec une fiche dont le numéro correspond encore.
+Les autres messages restent à examiner ; ils ne permettent pas d'envoi depuis cette
+file. Aucun compte, candidature ou consentement n'est créé automatiquement.
+
+Chaque réponse exige une validation individuelle et n'est envoyée qu'en réponse à
+un message entrant de moins de 24 heures. Les refus reconnus bloquent les réponses
+au même expéditeur tant que le refus est conservé. La détection utilise une liste
+limitée d'expressions exactes : examiner tous les messages, notamment les refus
+formulés autrement. Un refus reçu simultanément à un envoi peut ne pas être pris en
+compte à temps. Aucun mécanisme de réactivation après consentement n'est disponible.
+Un résultat « accepté » indique uniquement que Meta a accepté l'envoi, pas sa
+livraison. En cas de résultat incertain ou d'interruption, vérifier Meta avant toute
+intervention ; aucune nouvelle tentative n'est automatique. Les statuts de livraison
+de ces réponses ne sont pas reliés à la file.
+
+Pour mettre en service, appliquer la migration `ProspectingWhatsAppMessages1764700000000`,
+configurer côté backend `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
+`WHATSAPP_APP_SECRET` et `WHATSAPP_VERIFY_TOKEN`, puis associer dans Meta le webhook
+HTTPS existant `/opportunities/whatsapp/webhook` au champ `messages`, avec le même
+jeton de vérification. Vérifier la configuration et les droits Meta dans
+l'environnement concerné avant de définir `PROSPECTING_WHATSAPP_ENABLED=true`.
+La réception est désactivée par défaut : tant qu'elle est désactivée, les messages
+entrants ne sont pas conservés ni récupérés rétroactivement. Les statuts existants
+des alertes d'opportunités continuent d'utiliser ce webhook. Un `FRONTEND_URL`
+HTTPS valide est nécessaire pour proposer un lien d'inscription artisan.
+
+Lorsque la réception est activée, **tous les messages entrants** du numéro API
+configuré sont conservés dans cette file, même hors prospection, car le numéro est
+partagé. Les autres numéros professionnels sont ignorés. Les messages non textuels
+sont signalés mais leurs médias ne sont pas téléchargés. Les textes, identifiants,
+réponses et décisions sont purgés quotidiennement de la base après 365 jours ;
+une indisponibilité du backend peut retarder la purge et la politique de sauvegarde
+doit être traitée séparément. Les messages envoyés
+manuellement hors de cette file ne sont pas suivis. Une conversation WhatsApp
+personnelle n'alimente pas automatiquement le webhook Cloud API ; la connexion et
+les autorisations réelles restent à vérifier.
+
+Les tests d'intégration `prospecting-whatsapp.service.spec.ts` sont opt-in avec
+`PROSPECTING_WHATSAPP_INTEGRATION=true` et exigent un PostgreSQL local isolé nommé
+`prospecting_test` ; ils créent puis suppriment leur propre schéma temporaire.
+Aucun test local n'envoie de message réel.
+
 ## E-mails transactionnels
 
 Tous les e-mails du service partage (confirmation, reinitialisation, notifications et pieces
@@ -248,6 +296,13 @@ créé ; la licéité du canal et de la finalité ainsi que le consentement lors
 doivent être vérifiés avant tout contact. Aucune fiche, candidature ou compte n'est modifié par
 l'analyse, y compris en mode `auto`. Les statistiques de prospection enregistrent seulement le
 type de fiche et le nombre de suggestions et de doublons, sans coordonnées ni contenu du message.
+
+Pour une fiche source artisan ou village avec un téléphone, l'administrateur peut saisir un
+seul numéro, confirmer qu'il a vérifié l'autorisation de contact, puis ouvrir le brouillon dans
+WhatsApp. Le numéro publié n'est pas vérifié et la présence de WhatsApp n'est pas garantie.
+L'envoi doit être confirmé dans WhatsApp ; la plateforme ne conserve ni la confirmation ni une
+preuve d'envoi. Le brouillon et le numéro sont transmis à WhatsApp lors de l'ouverture du lien.
+Les tests ciblés de ce lien se lancent avec `npm test` dans `frontend` sous Node 24.
 
 ## Filtres geographiques de l'espace institution
 

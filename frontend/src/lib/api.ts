@@ -203,6 +203,21 @@ export const api = {
   importArtisanSource: (source: 'sigemib' | 'minpmeesa') =>
     post<{ found: number; imported: number; existing: number; conflicts: number }>('/artisan-prospects/admin/sources/import', { source, approved: true }),
   clearArtisanSourceContacts: (id: string) => post<{ cleared: boolean }>(`/artisan-prospects/admin/sources/${id}/contacts/clear`),
+  prospectingWhatsAppMessages: (status: 'pending' | 'closed', skip: number) => request<{
+    enabled: boolean; count: number; registrationUrl: string | null;
+    items: {
+      id: string; senderId: string; messageType: string; text: string | null;
+      classification: 'interested' | 'declined' | 'other'; receivedAt: string; createdAt: string;
+      replyWindowOpen: boolean;
+      sourceLeadId: string | null; associatedById: string | null; status: 'pending' | 'closed';
+      replyStatus: 'none' | 'sending' | 'submitted' | 'uncertain'; replyText: string | null;
+      replyApprovedAt: string | null; replyProviderId: string | null;
+      candidates: { id: string; name: string; location: string; kind: 'artisan' | 'village'; source: string }[];
+    }[];
+  }>(`/admin/prospecting-whatsapp?status=${status}&skip=${skip}`),
+  associateProspectingWhatsApp: (id: string, leadId: string) => post<{ associated: boolean }>(`/admin/prospecting-whatsapp/${id}/associate`, { leadId }),
+  closeProspectingWhatsApp: (id: string) => post<{ closed: boolean }>(`/admin/prospecting-whatsapp/${id}/close`),
+  replyProspectingWhatsApp: (id: string, text: string) => post<{ status: 'submitted' }>(`/admin/prospecting-whatsapp/${id}/reply`, { text, approved: true }),
   decideArtisanProspect: (id: string, decision: 'invite' | 'reject') =>
     post<{ delivery?: { email: boolean; whatsapp: boolean | null; whatsappErrorCode?: string } }>(`/artisan-prospects/admin/${id}/decision`, { decision }),
   getAgentMetrics: () => request<{
